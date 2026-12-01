@@ -36,6 +36,22 @@ Each agent gets a short brief in its instructions for bighelp chats:
 The bighelp app shows these conversations in the chat
 ([Agents talking](AGENT_TALK.md)).
 
+## Agents on other computers
+
+A computer can be linked to another one through Hermes' own `hermes peer` (a peer is another
+Hermes gateway running `api_server`). When it is, the brief names those computers' agents too, so
+an agent can hand work across machines exactly as it does on its own:
+
+- the target is `"<peer>/<agent>"`, or `"<peer>"` alone for that computer's main agent, with the
+  same `message_agent` tool; from a bighelp chat, where that tool isn't available, the terminal
+  path is `hermes peer dm <peer>/<agent> "Message from <you>: <message>"`.
+- the agents a peer serves come from its `bot_peers` entry: an optional `agents:` list of profile
+  ids (`hermes peer add` does not write it, so add the list to `config.yaml` yourself). Entries
+  without a list still count — the brief says `its main agent`.
+- a peer added, removed or re-listed changes every agent's brief on the next refresh (the peers
+  are part of the signature the plugin compares).
+- nothing is sent anywhere by reading this: the plugin only reads `config.yaml`.
+
 ## How it reaches every agent
 
 Hermes loads plugins per agent, and most agents don't load this one, so a
@@ -87,10 +103,14 @@ Response:
 {"enabled": true,
  "agents": [{"id": "default", "name": "Juno", "role": "Chief of staff"},
             {"id": "nova", "name": "Nova", "role": "Calendar and email"}],
- "reached": ["default", "nova"], "failed": []}
+ "reached": ["default", "nova"], "failed": [],
+ "peers": [{"name": "family", "note": "the family computer", "agents": ["eva", "sage"]}]}
 ```
 
 - `reached`: agents whose config has the brief now.
 - `failed`: agents whose config Hermes didn't save; the app names them.
+- `peers`: the other computers this one can message, from `bot_peers` in the Hermes root's
+  `config.yaml`; `agents` is what that entry lists, and is empty when it lists none. An app that
+  doesn't know the key ignores it.
 - Errors: `422` for a bad body, `412 context_changed`, `503 team_unavailable`
   when the feature isn't listed.
