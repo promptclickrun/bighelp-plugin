@@ -227,6 +227,7 @@ class LiveAlertTests(LiveAlertFixture):
         self.assertEqual(live_alerts.poll(self.service, grants, listener, set()), ([], False))
 
     def test_questions_and_approvals_keep_their_grace_period(self):
+        self.service.subscribe(self.grant_id, "default", "native-session", True)
         grants, listener = self.go_live()
         self.service.observe("pre_approval_request", profile="default", surface="gateway",
                              session_id="native-session", turn_id="turn-a", tool_call_id="tool-a",

@@ -83,6 +83,26 @@ class ManagedApprovalNotificationTests(unittest.TestCase):
                 self.approval(**dict[str, Any](change))
                 self.assertEqual(self.pending(), [])
 
+    def test_approval_is_not_offered_to_a_grant_without_that_session(self):
+        self.enroll_approval()
+        self.approval(session_id="unopened")
+        self.assertEqual(self.pending(), [])
+        with sqlite3.connect(self.service.db_path) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM events WHERE grant_id=?",
+                                        (self.grant_id,)).fetchone()[0], 0)
+
+    def test_ineligible_approval_does_not_change_the_live_card(self):
+        self.enroll_approval()
+        for index, change in enumerate(({"platform": "subagent"}, {"profile_name": "other"}, {"coalesced": True},
+                                        {"surface": "cli"}, {"tool_call_id": ""})):
+            with self.subTest(change=change):
+                turn = f"turn-{index}"
+                self.service.observe("pre_llm_call", profile="default", session_id="native-session",
+                                     turn_id=turn, platform="desktop")
+                self.approval(turn_id=turn, **change)
+                snapshot = self.service.work_snapshot(self.grant_id, "default", "native-session")["work"]
+                self.assertEqual(snapshot["phase"], "thinking")
+
     def test_response_retires_unsent_tool_scoped_attention(self):
         self.enroll_approval()
         self.approval()
