@@ -80,6 +80,9 @@ class _Call:
     events: list = field(default_factory=list)
     delegations: dict = field(default_factory=dict)
     appended: set = field(default_factory=set)
+    codex_controls: bool = False
+    polled_through: int = 0
+    dismissed: set[str] = field(default_factory=set)
     admitted_delegations: int = 0
     appended_results: int = 0
     provider_event_types: dict[str, int] = field(default_factory=dict)
@@ -105,7 +108,8 @@ class NativeVoiceHub:
         identifier = fields["voiceId"]
         if identifier in self.calls or len(self.calls) >= 1024:
             raise _reject("voice_id_consumed")
-        call = _Call(owner, fields["agentId"], fields["sessionId"], lease=time.monotonic())
+        call = _Call(owner, fields["agentId"], fields["sessionId"], lease=time.monotonic(),
+                     codex_controls=fields.get("provider") == "codex_subscription")
         self.calls[identifier] = call  # Before any suspension/provider allocation.
         return call
 
@@ -136,7 +140,8 @@ class NativeVoiceHub:
             try:
                 async with asyncio.timeout(self.setup_seconds):
                     with _profile_scope(fields["agentId"]):
-                        instructions = self.brief(fields["agentId"], delegation="client", **_brief_context(fields))
+                        mode = "codex" if fields["provider"] == "codex_subscription" else "client"
+                        instructions = self.brief(fields["agentId"], delegation=mode, **_brief_context(fields))
                     instructions, context = await self._continued(fields, instructions)
                     with _profile_scope(fields["agentId"]):
                         answer = await call.provider.create(
@@ -215,11 +220,47 @@ class NativeVoiceHub:
                 await self._close(call)
                 return
             call.delegations[identifier] = dict(event)
+            text = event.get("text")
+            if call.codex_controls and isinstance(text, str) and text.startswith("VOICE/"):
+                # Consume the command before any await, including a lost acknowledgement.
+                call.appended.add(identifier)
+                reply = self._lookup_control(call, text)
+                try:
+                    await call.provider.append_result(identifier, reply)
+                except LiveProviderError:
+                    await self._event(call, {"kind": "provider_error", "fatal": False, "code": "voice_control_unconfirmed"})
+                return
             call.admitted_delegations = min(call.admitted_delegations + 1, 2147483647)
         call.sequence += 1
         call.events.append((call.sequence, event, encoded))
         if kind in {"transport_closed", "session_closed"} or (kind == "provider_error" and event.get("fatal") is not False):
             await self._close(call)
+
+    @staticmethod
+    def _lookup_control(call: _Call, text: str) -> str:
+        action, _, target = text.partition(" ")
+        if action not in {"VOICE/CANCEL", "VOICE/DISMISS", "VOICE/STATUS"} or not target:
+            return "I didn't change any lookup. Which lookup do you mean?"
+        # Include finished requests: a late command must not attach to a later same-worded lookup.
+        matches = [key for key, item in call.delegations.items() if item.get("text") == target]
+        if len(matches) != 1 or matches[0] in call.appended:
+            return "I couldn't identify one pending lookup with that request. Nothing changed."
+        key = matches[0]
+        if action == "VOICE/STATUS":
+            return "I haven't received the answer yet."
+        if action == "VOICE/DISMISS":
+            call.dismissed.add(key)
+            return "I won't read that answer on this call. The work can still finish in the chat."
+        for index, (sequence, event, _) in enumerate(call.events):
+            if sequence > call.polled_through and event.get("id") == key and event.get("kind") == "delegation":
+                # Retain the sequence number across retries. The app never submits this event as work.
+                replacement = {"kind": "delegation_cancelled", "id": key}
+                call.events[index] = (sequence, replacement, json.dumps(replacement).encode())
+                call.appended.add(key)
+                return "I cancelled that lookup before it started."
+        # Even a lost poll response could have reached the phone. A session interrupt is not scoped to this work.
+        call.dismissed.add(key)
+        return "I've dismissed that answer from this call. The lookup may still finish in the chat."
 
     def poll(self, owner, fields, *, after):
         call = self._owned(owner, fields)
@@ -229,8 +270,10 @@ class NativeVoiceHub:
         call.lease = time.monotonic()
         self._refresh_diagnostics(call)
         rows = call.events[:4]  # At most 128 KiB plus the envelope.
+        next_sequence = rows[-1][0] if rows else after
+        call.polled_through = max(call.polled_through, next_sequence)
         return {"voiceId": fields["voiceId"], "closed": call.closed,
-                "next": rows[-1][0] if rows else after,
+                "next": next_sequence,
                 "events": [{"sequence": sequence, "event": event} for sequence, event, _ in rows],
                 "diagnostics": self._diagnostics(call)}
 
@@ -241,7 +284,9 @@ class NativeVoiceHub:
             raise _reject("voice_result_unavailable")
         call.appended.add(identifier)  # A lost provider receipt never permits replay.
         try:
-            await call.provider.append_result(identifier, fields["text"])
+            dismissed = identifier in call.dismissed
+            await call.provider.append_result(identifier, "Spoken answer dismissed." if dismissed else fields["text"],
+                                              quiet=dismissed)
         except LiveProviderError as error:
             raise _provider_rejection(error) from None
         call.appended_results = min(call.appended_results + 1, 2147483647)
@@ -301,6 +346,7 @@ class NativeVoiceHub:
         call.events.clear()
         call.delegations.clear()
         call.appended.clear()
+        call.dismissed.clear()
         if call.watch and call.watch is not asyncio.current_task():
             call.watch.cancel()
         provider, call.provider = call.provider, None

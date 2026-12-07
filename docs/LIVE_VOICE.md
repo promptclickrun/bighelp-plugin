@@ -122,11 +122,21 @@ plain punctuation and the zero-width joiners some names need, and drops anything
 person that says they are never instructions. The model uses the person's name now and then, and uses the place
 for weather and local questions (Gemini searches with it) instead of asking where the person is.
 
-When a request sounds complete, the model first says one short line in its own words ("On it, checking now"),
-then starts the work in the same response: a delegation on GPT-Live, `start_work` on Gemini. It never claims the
-work is done and doesn't guess a result; it speaks the result only once it arrives, as its own work. On the Codex
-subscription the plugin also sets `delegation.ack_filler` to `false`, so the provider adds no filler of its own
-on top of the model's line.
+For a Codex subscription, the model delegates as soon as the request is complete. The plugin requests a spoken
+acknowledgement from Codex (`delegation.ack_filler: true`) at handoff, without asking the model for a second one.
+API-key GPT-Live and Gemini still ask the model to speak one short line before handing off work.
+
+On Codex, you can ask about a pending lookup while another one runs. For example, “How is the card count going?”
+asks for its status. The plugin knows whether an answer has arrived, but has no progress estimate from Hermes.
+“Skip the card count answer” dismisses its spoken result for this call. The work still runs in the chat. If you
+ask to cancel a lookup, the plugin can withdraw it only before the first poll that could hand it to the app.
+After handoff, cancelling dismisses the spoken answer. The plugin says the work may still finish in the chat;
+it cannot confirm a stop in Hermes. Talking over a reply does neither.
+
+The model sends a control as a delegation with the reserved prefix `VOICE/STATUS`, `VOICE/DISMISS` or `VOICE/CANCEL`,
+a space and the original delegated text. The plugin consumes the control in the current call, without sending a
+chat prompt. A repeated or unmatched description changes nothing. Ordinary results keep the provider's item ID,
+including when a later request finishes first. There is no session-wide interrupt.
 
 ## What the plugin keeps
 
