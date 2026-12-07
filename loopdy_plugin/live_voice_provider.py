@@ -46,8 +46,7 @@ DEFAULT_INSTRUCTIONS = (
     "Do not delegate greetings, small talk, a brief clarification "
     "question, or repeating a verified result already delivered. Do not guess or invent facts, "
     "actions, permissions, job status, completion or results. When a request that needs Hermes sounds "
-    "complete, first say one short, natural line in your own words, such as \"On it, checking now\", then "
-    "delegate in the same response. Vary the wording. Never say you are checking without delegating, and "
+    "complete, delegate immediately. The call supplies the spoken acknowledgment. Do not add one, and "
     "never imply the work is done or hint at a result. While Hermes works, keep listening for later "
     "utterances and talk naturally; do not repeat the acknowledgment. Hermes runs each delegated request on "
     "its own, side by side: delegate a new request as soon as it is complete, without waiting for "
@@ -702,10 +701,8 @@ class CodexLiveProvider(_LiveTransport):
         return {"sdp": sdp, "session": {"model": CODEX_MODEL,
                 "instructions": _instructions(instructions, context),
                 "audio": {"output": {"voice": voice}},
-                # ack_filler: False keeps the provider from speaking its own filler when the model delegates
-                # (the field is only in Codex's source, not OpenAI's docs). The model acknowledges in its own
-                # words, so a second filler would double up.
-                "delegation": {"type": "client", "ack_filler": False}}}
+                # The handoff itself requests audio even if the model delegated without speaking.
+                "delegation": {"type": "client", "ack_filler": True}}}
 
     def _decode_answer(self, answer: str, headers: Mapping[str, str]) -> tuple[str, str]:
         return validate_audio_sdp(answer), decode_call_id(headers)

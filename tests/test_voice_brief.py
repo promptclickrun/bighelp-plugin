@@ -77,6 +77,12 @@ class VoiceBriefTests(unittest.TestCase):
         tools = voice_brief.build("Juniper", "", delegation="tools")
         self.assertIn("delegating is how you do it yourself", client)
         self.assertNotIn("start_work", client)
+        codex = voice_brief.build("Juniper", "", delegation="codex")
+        self.assertNotIn("first say one short line", codex)
+        for control in ("VOICE/STATUS", "VOICE/DISMISS", "VOICE/CANCEL"):
+            self.assertIn(control, codex)
+            self.assertNotIn(control, client)
+            self.assertNotIn(control, tools)
         self.assertIn("call start_work", tools)
         self.assertIn("call check_work", tools)
         self.assertIn("Messages that start with UPDATE", tools)

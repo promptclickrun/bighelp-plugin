@@ -18,6 +18,7 @@ class Provider:
         self.event = kwargs["on_event"]
         self.creates = 0
         self.results = []
+        self.quiet = []
         self.closed = False
         self.provider_event_types = {}
         self.schema_mismatches = 0
@@ -30,6 +31,8 @@ class Provider:
 
     async def append_result(self, identifier, text, **kwargs):
         self.results.append((identifier, text))
+        if kwargs.get("quiet"):
+            self.quiet.append(identifier)
 
     async def close(self):
         self.closed = True
@@ -140,11 +143,108 @@ class NativeVoiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Two events", encoded)
         self.assertNotIn("must not escape", encoded)
 
+    async def test_cancel_before_poll_removes_only_the_named_handoff(self):
+        await self.offer()
+        provider = self.providers[0]
+        async def delegate(identifier, text):
+            await provider.event({"kind": "delegation", "id": identifier, "text": text})
+        await delegate("a", "Check calendar")
+        await delegate("b", "Count cards")
+        await delegate("c", "VOICE/CANCEL Count cards")
+        await delegate("c", "VOICE/CANCEL Count cards")  # provider retry
+        rows = self.hub.poll(self.owner, self.fields, after=0)["events"]
+        self.assertEqual([r["event"]["id"] for r in rows if r["event"]["kind"] == "delegation"], ["a"])
+        self.assertEqual([r["sequence"] for r in rows], list(range(1, len(rows) + 1)))
+        self.assertEqual(provider.results, [("c", "I cancelled that lookup before it started.")])
+        with self.assertRaises(NativeAPIError):
+            await self.hub.result(self.owner, dict(self.fields, delegationId="b", text="stale"))
+        await self.hub.result(self.owner, dict(self.fields, delegationId="a", text="Calendar answer"))
+        self.assertEqual(provider.results[-1], ("a", "Calendar answer"))
+        self.assertFalse(provider.closed)
+
+    async def test_cancel_after_handoff_dismisses_only_its_late_result_and_keeps_listening(self):
+        await self.offer()
+        provider = self.providers[0]
+        async def delegate(identifier, text):
+            await provider.event({"kind": "delegation", "id": identifier, "text": text})
+        await delegate("a", "Count cards")
+        await delegate("b", "Check calendar")
+        self.hub.poll(self.owner, self.fields, after=0)  # potentially in the app, even without a second poll
+        await provider.event({"kind": "audio_cleared"})
+        await delegate("c", "VOICE/CANCEL Count cards")
+        self.assertIn("dismissed", provider.results[-1][1].lower())
+        self.assertIn("may still", provider.results[-1][1])
+        await self.hub.result(self.owner, dict(self.fields, delegationId="b", text="Calendar answer"))
+        await self.hub.result(self.owner, dict(self.fields, delegationId="a", text="Card answer"))
+        self.assertIn(("b", "Calendar answer"), provider.results)
+        self.assertNotIn(("a", "Card answer"), provider.results)
+        self.assertEqual(provider.quiet, ["a"])
+        await delegate("next", "Check weather")
+        rows = self.hub.poll(self.owner, self.fields, after=3)["events"]
+        self.assertEqual(rows[-1]["event"]["id"], "next")
+        self.assertFalse(provider.closed)
+
+    async def test_dismiss_before_poll_leaves_the_lookup_available_to_the_app(self):
+        await self.offer()
+        provider = self.providers[0]
+        await provider.event({"kind": "delegation", "id": "a", "text": "Count cards"})
+        await provider.event({"kind": "delegation", "id": "d", "text": "VOICE/DISMISS Count cards"})
+        page = self.hub.poll(self.owner, self.fields, after=0)
+        self.assertEqual([r["event"]["id"] for r in page["events"] if r["event"]["kind"] == "delegation"], ["a"])
+        await self.hub.result(self.owner, dict(self.fields, delegationId="a", text="Five cards"))
+        self.assertNotIn(("a", "Five cards"), provider.results)
+        self.assertEqual(provider.quiet, ["a"])
+
+    async def test_ambiguous_or_unknown_control_never_enters_the_chat(self):
+        await self.offer()
+        provider = self.providers[0]
+        for identifier, text in [("a", "Check cards"), ("b", "Check cards"), ("c", "VOICE/CANCEL Check cards"),
+                                 ("d", "VOICE/DISMISS different request"), ("e", "VOICE/STOP")]:
+            await provider.event({"kind": "delegation", "id": identifier, "text": text})
+        page = self.hub.poll(self.owner, self.fields, after=0)
+        self.assertEqual([r["event"]["id"] for r in page["events"] if r["event"]["kind"] == "delegation"], ["a", "b"])
+        self.assertEqual([identifier for identifier, _ in provider.results], ["c", "d", "e"])
+        self.assertFalse(provider.closed)
+
+    async def test_followup_finishes_first_and_old_command_cannot_cancel_a_repeated_request(self):
+        await self.offer()
+        provider = self.providers[0]
+        async def delegate(identifier, text):
+            await provider.event({"kind": "delegation", "id": identifier, "text": text})
+        await delegate("a", "Count cards")
+        await delegate("b", "Check calendar")
+        self.hub.poll(self.owner, self.fields, after=0)
+        await delegate("s", "VOICE/STATUS Count cards")
+        await self.hub.result(self.owner, dict(self.fields, delegationId="b", text="Calendar answer"))
+        await self.hub.result(self.owner, dict(self.fields, delegationId="a", text="Card answer"))
+        self.assertEqual(provider.results, [("s", "I haven't received the answer yet."),
+                                            ("b", "Calendar answer"), ("a", "Card answer")])
+        await delegate("b2", "Check calendar")
+        await delegate("c", "VOICE/CANCEL Check calendar")
+        rows = self.hub.poll(self.owner, self.fields, after=3)["events"]
+        self.assertEqual([r["event"]["id"] for r in rows if r["event"]["kind"] == "delegation"], ["b2"])
+
+    async def test_unavailable_control_ack_does_not_end_or_replay_work(self):
+        await self.offer()
+        provider = self.providers[0]
+        await provider.event({"kind": "delegation", "id": "a", "text": "Count cards"})
+        async def unavailable(*args):
+            raise LiveProviderError("disconnected", stage="append")
+        provider.append_result = unavailable
+        event = {"kind": "delegation", "id": "c", "text": "VOICE/CANCEL Count cards"}
+        await provider.event(event)
+        await provider.event(event)
+        page = self.hub.poll(self.owner, self.fields, after=0)
+        self.assertFalse(page["closed"])
+        self.assertEqual([r["event"]["kind"] for r in page["events"]],
+                         ["started", "delegation_cancelled", "provider_error"])
+        self.assertFalse(page["events"][-1]["event"]["fatal"])
+
     async def test_lost_append_receipt_is_not_retried(self):
         await self.offer()
         provider = self.providers[0]
         await provider.event({"kind": "delegation", "id": "item", "text": "Hello"})
-        async def uncertain(*args):
+        async def uncertain(*args, **kwargs):
             provider.results.append(args)
             raise OSError("lost receipt")
         provider.append_result = uncertain
@@ -167,7 +267,7 @@ class NativeVoiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_gpt_live_speaks_with_the_agents_own_brief(self):
         await self.hub.offer(self.owner, dict(self.fields, language="Spanish"))
         self.assertEqual(self.languages, ["Spanish"])
-        self.assertEqual(self.briefs, [("default", "client")])
+        self.assertEqual(self.briefs, [("default", "codex")])
         self.assertEqual(self.providers[0].create_kwargs["instructions"], "You are default.")
         self.assertEqual(self.providers[0].create_kwargs["voice"], "cove")
 
@@ -179,7 +279,7 @@ class NativeVoiceTests(unittest.IsolatedAsyncioTestCase):
         await self.hub.offer(self.owner, dict(self.fields, provider="gemini", voice="Charon", sdp="",
                                               voiceId="voice_fixture_gemini", **context))
         self.assertEqual(self.contexts, [("Juno", "Sam", "Austin, Texas, United States", "America/Chicago")] * 2)
-        self.assertEqual(self.briefs, [("default", "client"), ("default", "tools")])
+        self.assertEqual(self.briefs, [("default", "codex"), ("default", "tools")])
 
     async def test_an_offer_without_context_briefs_as_before(self):
         await self.offer()

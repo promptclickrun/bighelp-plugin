@@ -92,6 +92,47 @@ class LiveVoiceTransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(ws.closed)
             self.assertEqual(ws.sent[-1]["type"], "session.close")
 
+    async def test_codex_accepts_a_followup_transcript_while_first_result_is_outstanding(self):
+        from loopdy_plugin.live_voice_provider import CodexLiveProvider
+
+        sdp = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+        ws, events = _Socket(), asyncio.Queue()
+
+        async def offer(request):
+            self.assertIs(json.loads(request.content)["session"]["delegation"]["ack_filler"], True)
+            return httpx.Response(201, headers={"Location": "/v1/live/rtc_fixture"}, text=sdp)
+
+        async def connect(*args, **kwargs):
+            return ws
+
+        async def next_event():
+            return await asyncio.wait_for(events.get(), timeout=2)
+
+        def say_and_delegate(identifier, question):
+            # Wire fixtures exercise the reader, not speech recognition or playback.
+            for frame in ({"type": "turn.done", "turn": {"role": "user", "transcript": question}},
+                          {"type": "delegation.created", "item": {"type": "delegation", "target": "client",
+                           "id": identifier, "content": [{"type": "input_text", "text": question}]}}):
+                ws.incoming.put_nowait(json.dumps(frame))
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(offer)) as client:
+            provider = CodexLiveProvider(auth=_Auth(), http_client=client, websocket_connect=connect,
+                                         on_event=events.put_nowait)
+            try:
+                await provider.create(sdp)
+                self.assertEqual((await next_event())["kind"], "started")
+                for identifier, question in (("cards", "How many cards?"), ("time", "When is my meeting?")):
+                    say_and_delegate(identifier, question)
+                    self.assertEqual(await next_event(), {"kind": "transcript_done", "role": "user", "text": question})
+                    self.assertEqual(await next_event(), {"kind": "delegation", "id": identifier, "text": question})
+                self.assertEqual(ws.sent, [])  # Both turns admitted before either lookup completes.
+                await provider.append_result("time", "At nine.")
+                await provider.append_result("cards", "Five cards.")
+                self.assertEqual([(f["delegation_item_id"], f["channel"], f["content"][0]["text"]) for f in ws.sent],
+                                 [("time", "speakable", "At nine."), ("cards", "speakable", "Five cards.")])
+            finally:
+                await provider.close()
+
     async def test_subscription_denial_never_falls_back_or_reposts(self):
         from loopdy_plugin.live_voice_provider import CodexLiveProvider, LiveProviderError
         called=[]
@@ -130,28 +171,24 @@ class LiveVoiceProviderTests(unittest.TestCase):
                 with self.subTest(phrase=phrase):
                     self.assertIn(phrase, text)
 
-    def test_both_providers_acknowledge_in_a_short_line_then_delegate_in_the_same_response(self):
-        # The model hands off and stays silent unless told to speak first; asking is the lever we control.
-        from loopdy_plugin.live_voice_provider import DEFAULT_INSTRUCTIONS, PublicLiveProvider
+    def test_public_provider_acknowledges_then_delegates_in_the_same_response(self):
+        from loopdy_plugin.live_voice_provider import PublicLiveProvider
 
-        for instructions in (DEFAULT_INSTRUCTIONS, PublicLiveProvider.default_instructions):
-            text = instructions.lower()
-            for phrase in ("one short, natural line in your own words", "on it, checking now",
-                           "then delegate in the same response", "never say you are checking without delegating",
-                           "never imply the work is done"):
-                with self.subTest(phrase=phrase):
-                    self.assertIn(phrase, text)
-            self.assertNotIn("say briefly that you are checking", text)
-            self.assertLess(len(instructions.encode("utf-8")), 16384)
+        text = PublicLiveProvider.default_instructions.lower()
+        for phrase in ("one short, natural line in your own words", "on it, checking now",
+                       "then delegate in the same response", "never say you are checking without delegating",
+                       "never imply the work is done"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+        self.assertLess(len(text.encode("utf-8")), 16384)
 
-    def test_subscription_keeps_the_provider_filler_off_so_the_model_alone_acknowledges(self):
-        # ack_filler (Codex's delegation.ack_filler) asks the provider to speak its own filler on delegation.
-        # The model acknowledges in its own words, so a second filler would double up.
+    def test_subscription_requests_provider_ack_without_asking_the_model_to_repeat_it(self):
         from loopdy_plugin.live_voice_provider import CodexLiveProvider, DEFAULT_INSTRUCTIONS, PublicLiveProvider
 
         payload = CodexLiveProvider(auth=_Auth())._create_payload(
             "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n", DEFAULT_INSTRUCTIONS, "cove", ())
-        self.assertIs(payload["session"]["delegation"]["ack_filler"], False)
+        self.assertIs(payload["session"]["delegation"]["ack_filler"], True)
+        self.assertNotIn("first say one short", DEFAULT_INSTRUCTIONS)
         public = PublicLiveProvider(mode="api_key", api_key="test-key")._create_payload(
             "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n", PublicLiveProvider.default_instructions, "marin", ())
         self.assertEqual(public["session"]["delegation"], {"type": "client"})
@@ -197,7 +234,7 @@ class LiveVoiceProviderTests(unittest.TestCase):
         for phrase in ("greetings", "small talk", "brief clarification", "repeating a verified result"):
             with self.subTest(non_delegated=phrase):
                 self.assertIn(phrase, instructions)
-        self.assertEqual(payload["session"]["delegation"], {"type": "client", "ack_filler": False})
+        self.assertEqual(payload["session"]["delegation"], {"type": "client", "ack_filler": True})
 
     def test_subscription_delegation_preserves_opaque_identity_and_task(self):
         from loopdy_plugin.live_voice_provider import CodexLiveProvider
