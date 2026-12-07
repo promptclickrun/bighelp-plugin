@@ -106,7 +106,7 @@ class SealedCardUpdateTests(ManagedNotificationTests):
 
     def approval(self, hook: str, **fields):
         self.service.observe(hook, profile="default", session_id="native-session", turn_id="turn-a",
-                             surface="gateway", **fields)
+                             surface="gateway", tool_call_id="tool-a", **fields)
 
     def test_the_card_says_what_kind_of_answer_waits(self):
         self.bind()

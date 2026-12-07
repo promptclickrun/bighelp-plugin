@@ -997,8 +997,10 @@ class ManagedNotifications:
         if hook == "post_approval_response":
             # Every gateway disposition retires; never persist command/choice text.
             self._retire_approval_scope(profile, session_id, turn_id, tool_call_id, "response")
+            self._observe_card_approval(hook, profile, payload)
             return
         self._session(profile, session_id)
+        self._observe_card_approval(hook, profile, payload)
         content = self._rich_text(payload.get("description") or payload.get("command"))
         self._queue_event(profile, session_id, turn_id, _APPROVAL_EVENT,
                           tool_call_id=tool_call_id, content_text=content)
@@ -1348,6 +1350,10 @@ class ManagedNotifications:
                 event_id = self._approval_event_id(grant["grantId"], profile, session_id, turn_id, tool_call_id) if approval else grant["grantId"] + ":" + digest
                 if db.execute("SELECT 1 FROM events WHERE event_id=?", (event_id,)).fetchone(): continue
                 if approval:
+                    # The direct listener and event detail must honor the same recipient/session
+                    # boundary as the final push, before sealing or offering the command.
+                    if not db.execute("SELECT 1 FROM subscriptions WHERE grant_id=? AND profile=? AND session_id=?",
+                                      (grant["grantId"], profile, session_id)).fetchone(): continue
                     turn_end = self._approval_event_id(grant["grantId"], profile, session_id, turn_id, "")
                     if db.execute("SELECT 1 FROM approval_attention WHERE event_id IN (?,?)", (event_id, turn_end)).fetchone(): continue
                     if db.execute("SELECT COUNT(*) FROM approval_attention WHERE grant_id=?", (grant["grantId"],)).fetchone()[0] >= _APPROVAL_LIMIT: continue
@@ -1452,10 +1458,7 @@ class ManagedNotifications:
                 stage_session if isinstance(stage_session, str) else "",
                 payload.get("user_message") if hook == "pre_llm_call" else None): return
         if hook in _APPROVAL_HOOKS:
-            try:
-                self._observe_approval(hook, profile=profile, **payload)
-            finally:
-                self._observe_card_approval(hook, profile, payload)
+            self._observe_approval(hook, profile=profile, **payload)
             return
         if hook not in ("pre_llm_call", "post_llm_call", "pre_tool_call", "post_tool_call", "post_api_request",
                         "on_session_end", "subagent_start", "subagent_stop"):
@@ -1654,7 +1657,6 @@ class ManagedNotifications:
 
     def _observe_card_approval(self, hook: str, profile: str, payload: dict[str, Any]):
         """A command waits for the person's yes: the card says so until they answer."""
-        if payload.get("surface") != "gateway" or payload.get("parent_session_id"): return
         session_id, turn = payload.get("session_id"), payload.get("turn_id")
         if not isinstance(session_id, str) or not isinstance(turn, str): return
         with self._lock:
