@@ -314,6 +314,15 @@ class WaitingCallTests(PermissionRequestCase):
         self.answer(current, request)
         self.assertEqual((await asyncio.wait_for(task, 2))["status"], "completed")
 
+    async def test_turn_on_cannot_revive_an_expired_card(self) -> None:
+        self.connect(askable=("music",))
+        task = self.call("music.nowPlaying")
+        await asyncio.sleep(0)
+        self.clock.advance(ndt.PERMISSION_REQUEST_SECONDS)
+        current = self.connect(enabled=("music",), askable=())
+        self.assertEqual(self.feed(current), [])
+        self.assertEqual((await asyncio.wait_for(task, 2))["code"], "phone_unavailable")
+
     async def test_a_waiting_call_is_refused_when_the_phone_comes_back_without_the_tool(self) -> None:
         self.connect()
         self.clock.advance(ndt.LEASE_SECONDS + 5)
