@@ -129,7 +129,8 @@ _Phone = tuple[Any, str, str, int]
 class _Pending:
     request: dict[str, Any]
     fingerprint: str
-    future: Future[dict[str, Any]]
+    # None wakes all waiters to pick up the shorter deadline when a card is no longer needed.
+    future: Future[dict[str, Any] | None]
     waiters: int = 1
     # The call as Hermes names it (profile, session, turn, tool call). It stays the same when the request
     # moves to another channel, so a retry is still the same call.
@@ -143,7 +144,7 @@ class _Pending:
     channel: "_Channel | None" = None
     # While no channel holds the request: the phone whose next channel for this chat may take it.
     phone: _Phone | None = None
-    # The tool was off but askable when the call came: the phone asks the person, so it has the longer window.
+    # The request still has a card's longer window.
     asks: bool = False
 
 
@@ -618,19 +619,38 @@ class NativeDeviceToolHub:
                 continue
             self._attach(channel, pending)
 
+    def _normal_window(self, operation: str) -> int:
+        if operation in DEVICE_TOOL_LONG_OPERATIONS or operation in DEVICE_TOOL_SLOW_READ_OPERATIONS:
+            return LONG_OPERATION_SECONDS
+        return self.lease_seconds
+
     def _attach(self, channel: _Channel, pending: _Pending) -> None:
-        """Queue a request the phone never received on its new channel. It keeps its deadline."""
+        """Move an undelivered request. A grant can shorten its deadline, never extend it."""
         old = pending.request
         operation = old["operation"]
         profile, session_id, turn_id, tool_call_id = pending.call
         refusal = None
         request = None
         capability = operation.split(".", 1)[0]
+        sent_at, expires_at = old["sentAt"], old["expiresAt"]
+        now = int(self.clock())
         if capability not in channel.enabled and capability not in channel.askable:
             refusal = "authorization_required"
+        elif now >= expires_at:
+            refusal = "phone_unavailable"
         elif len(channel.pending) >= MAX_QUEUE:
             refusal = "busy"
         else:
+            # The app rejects the whole poll if an enabled tool gets a card's 300-second
+            # window. Reissue just this unpolled envelope, bounded by its original expiry.
+            if pending.asks and capability in channel.enabled:
+                window = self._normal_window(operation)
+                expires_at = min(expires_at, now + window)
+                sent_at = expires_at - window
+                pending.asks = False
+                pending.deadline = expires_at + _grace(operation)
+                previous, pending.future = pending.future, Future()
+                previous.set_result(None)
             try:
                 request = device_tool_request(
                     request_id=_request_id(channel, session_id, turn_id, tool_call_id),
@@ -642,8 +662,8 @@ class NativeDeviceToolHub:
                     turn_id=turn_id,
                     operation=operation,
                     arguments=old["arguments"],
-                    sent_at=old["sentAt"],
-                    expires_at=old["expiresAt"],
+                    sent_at=sent_at,
+                    expires_at=expires_at,
                     max_window=PERMISSION_REQUEST_SECONDS if pending.asks else MAX_DEVICE_TOOL_REQUEST_SECONDS,
                 )
             except ValueError:
@@ -850,12 +870,7 @@ class NativeDeviceToolHub:
                     return _failed_result(None, "authorization_required")
                 # A tool that is off but askable: the phone shows the person a card, and the call waits for them.
                 asks = permission == "askable"
-                if asks:
-                    timeout = PERMISSION_REQUEST_SECONDS
-                elif operation in DEVICE_TOOL_LONG_OPERATIONS or operation in DEVICE_TOOL_SLOW_READ_OPERATIONS:
-                    timeout = LONG_OPERATION_SECONDS
-                else:
-                    timeout = self.lease_seconds
+                timeout = PERMISSION_REQUEST_SECONDS if asks else self._normal_window(operation)
                 request_id = _request_id(channel, session_id, turn_id, tool_call_id) if channel is not None else None
                 existing = self._parked.get(call)
                 if existing is None and channel is not None:
@@ -863,9 +878,6 @@ class NativeDeviceToolHub:
                 if existing is not None:
                     if existing.fingerprint != fingerprint:
                         return _failed_result(request_id, "request_conflict")
-                    if existing.asks:
-                        # It waits for the person even if the tool is on by now: giving up sooner fails it for all.
-                        timeout = PERMISSION_REQUEST_SECONDS
                     existing.waiters += 1
                     pending = existing
                 elif call in self._finished or (channel is not None and request_id in channel.completed):
@@ -918,16 +930,18 @@ class NativeDeviceToolHub:
                     else:
                         pending.phone = lapse.phone
                         self._parked[call] = pending
-                deadline = pending.deadline
-            remaining = max(0.001, min(float(deadline - int(self.clock())), timeout + _grace(operation)))
             try:
-                # A middleware call may run through Hermes' persistent main
-                # loop or a per-worker loop.  Wrap the thread-safe shared
-                # future on this caller's loop so duplicates can coalesce
-                # across either execution path without cross-loop awaits.
-                shared_result = asyncio.wrap_future(pending.future, loop=asyncio.get_running_loop())
-                result = await asyncio.wait_for(asyncio.shield(shared_result), timeout=remaining)
-                return self._for_agent(operation, result, profile, session_id)
+                # Each worker wraps the same future on its own loop. A grant can wake
+                # them once to shorten the wait without duplicating the phone call.
+                while True:
+                    with self._lock:
+                        future, deadline = pending.future, pending.deadline
+                        window = PERMISSION_REQUEST_SECONDS if pending.asks else self._normal_window(operation)
+                    remaining = max(0.001, min(float(deadline - int(self.clock())), window + _grace(operation)))
+                    shared_result = asyncio.wrap_future(future, loop=asyncio.get_running_loop())
+                    result = await asyncio.wait_for(asyncio.shield(shared_result), timeout=remaining)
+                    if result is not None:
+                        return self._for_agent(operation, result, profile, session_id)
             except asyncio.TimeoutError:
                 with self._lock:
                     result = self._give_up(pending)
@@ -1188,7 +1202,7 @@ def register_middleware(
 
 # Bump when the hub's state or methods change in a way another copy of this module can't use. Copies of
 # different versions each keep their own hub.
-HUB_PROTOCOL_VERSION = 2
+HUB_PROTOCOL_VERSION = 3
 _HUB_REGISTRY_NAME = "_bighelp_device_tool_hubs"
 
 

@@ -279,9 +279,11 @@ and leaves it out (with the same reason) when device tools are unavailable.
 
 - If the phone never answers by the deadline, the host gives up as for any other call: `phone_unavailable` for a
   pure read, `outcome_unknown` for anything else the phone received.
-- A call that waits for its phone (see above) remembers the chat's `askable` list too. It gets the 300-second
-  window, and the new channel takes it if the kind is in its `enabled` or `askable` list. The channel's lease
-  then lasts until the call's deadline when the kind is still askable.
+- A waiting call keeps its card window only while the tool is still `askable`. If the same phone reconnects
+  with that tool in `enabled`, an undelivered call gets the normal window, no later than its original expiry.
+  The original caller and any retries wait for the same answer. A tool in neither list cannot run.
+- Each connection replaces this chat's lists. Bighelp does not read or write the Hermes Mobile connector's
+  `bridge.db`. Its `mobile_*` grants are separate from Bighelp's `iphone_*` tools, including Music.
 - Every other request keeps `20 <= expiresAt - sentAt <= 60`; only these permission requests may have up to 300.
 - An older phone sends no `askable` list and gets `authorization_required` for a tool that is off. An older
   plugin does not list the feature, so the phone does not send `askable` to it.
