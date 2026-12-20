@@ -959,7 +959,7 @@ class HubRegistryKeyTests(IsolatedRegistry):
     def test_copies_of_the_same_code_share_a_hub_and_other_code_never_does(self) -> None:
         serving = load_instance(self, "serving")
         self.assertIs(serving._HUB, load_instance(self, "research")._HUB)
-        folder = tempfile.mkdtemp(dir="/private/tmp")
+        folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, True)
         changed = Path(folder) / "loopdy_plugin"
         shutil.copytree(Path(native_device_tools_file()).parent, changed, ignore=shutil.ignore_patterns("__pycache__"))

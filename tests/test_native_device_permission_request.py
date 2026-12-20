@@ -204,6 +204,35 @@ class OlderPhoneTests(PermissionRequestCase):
 
 
 class WaitingCallTests(PermissionRequestCase):
+    async def test_reconnect_replaces_the_same_phones_grants_instead_of_merging_them(self) -> None:
+        original = self.connect(enabled=("reminders",), askable=())
+        self.assertEqual((await asyncio.wait_for(self.call("music.nowPlaying"), 2))["code"], "authorization_required")
+        current = self.connect(enabled=("music",), askable=())
+        self.assertNotIn(original["channelId"], self.hub.channels)
+        self.assertEqual((await asyncio.wait_for(self.call(), 2))["code"], "authorization_required")
+        task = self.call("music.nowPlaying", call_id="new")
+        await asyncio.sleep(0)
+        [request] = self.feed(current)
+        self.assertEqual(request["operation"], "music.nowPlaying")
+        self.answer(current, request)
+        self.assertEqual((await asyncio.wait_for(task, 2))["status"], "completed")
+        self.connect(enabled=("reminders",), askable=())
+        denied = await asyncio.wait_for(self.call("music.nowPlaying", call_id="revoked"), 2)
+        self.assertEqual(denied["code"], "authorization_required")
+
+    async def test_unpolled_music_call_gets_a_normal_window_after_turn_on(self) -> None:
+        self.connect(askable=("music",))
+        task = self.call("music.nowPlaying")
+        await asyncio.sleep(0)
+        self.clock.advance(5)
+        current = self.connect(enabled=("music",), askable=())
+        [request] = self.feed(current)
+        # The app rejects the entire poll if an enabled tool still has a card's window.
+        self.assertEqual(request["expiresAt"] - request["sentAt"], ndt.LEASE_SECONDS)
+        self.assertEqual(parse_device_tool_request(request), request)
+        self.answer(current, request)
+        self.assertEqual((await asyncio.wait_for(task, 2))["status"], "completed")
+
     async def test_a_call_that_waits_for_its_phone_keeps_the_askable_window(self) -> None:
         self.connect()
         self.clock.advance(ndt.LEASE_SECONDS + 5)
@@ -234,8 +263,8 @@ class WaitingCallTests(PermissionRequestCase):
         self.clock.advance(ndt.LEASE_SECONDS + 5)
         first = self.call()
         await asyncio.sleep(0)
-        # The phone comes back with the tool on; the waiting request moves to the new channel.
-        self.connect(enabled=("calendar", "reminders"), askable=())
+        # The phone still has to ask on the new channel.
+        self.connect()
         waits = []
 
         async def fake_wait_for(awaitable, timeout):
@@ -247,6 +276,52 @@ class WaitingCallTests(PermissionRequestCase):
         self.assertEqual(waits, [ndt.PERMISSION_REQUEST_SECONDS])
         self.hub.close_profile("default")
         await asyncio.wait_for(first, 2)
+
+    async def test_turn_on_shortens_the_original_wait_and_a_retry_without_replaying_the_call(self) -> None:
+        self.connect()
+        waits = []
+        wait = asyncio.wait_for
+
+        async def record_wait(awaitable, timeout):
+            waits.append(timeout)
+            return await wait(awaitable, timeout)
+
+        with patch("loopdy_plugin.native_device_tools.asyncio.wait_for", record_wait):
+            first = self.call()
+            await asyncio.sleep(0)
+            self.clock.advance(40)
+            current = self.connect(enabled=("reminders",), askable=())
+            second = self.call()
+            for _ in range(20):
+                if len(waits) == 3:
+                    break
+                await asyncio.sleep(0)
+            [request] = self.feed(current)
+            self.answer(current, request)
+            self.assertEqual(await wait(first, 2), await wait(second, 2))
+        self.assertEqual(waits, [ndt.PERMISSION_REQUEST_SECONDS, ndt.LEASE_SECONDS, ndt.LEASE_SECONDS])
+
+    async def test_turn_on_near_expiry_never_extends_the_deadline(self) -> None:
+        self.connect()
+        task = self.call()
+        await asyncio.sleep(0)
+        original_expiry = int(self.clock()) + ndt.PERMISSION_REQUEST_SECONDS
+        self.clock.advance(ndt.PERMISSION_REQUEST_SECONDS - 4)
+        current = self.connect(enabled=("reminders",), askable=())
+        [request] = self.feed(current)
+        self.assertEqual(request["expiresAt"], original_expiry)
+        self.assertEqual(parse_device_tool_request(request), request)
+        self.answer(current, request)
+        self.assertEqual((await asyncio.wait_for(task, 2))["status"], "completed")
+
+    async def test_turn_on_cannot_revive_an_expired_card(self) -> None:
+        self.connect(askable=("music",))
+        task = self.call("music.nowPlaying")
+        await asyncio.sleep(0)
+        self.clock.advance(ndt.PERMISSION_REQUEST_SECONDS)
+        current = self.connect(enabled=("music",), askable=())
+        self.assertEqual(self.feed(current), [])
+        self.assertEqual((await asyncio.wait_for(task, 2))["code"], "phone_unavailable")
 
     async def test_a_waiting_call_is_refused_when_the_phone_comes_back_without_the_tool(self) -> None:
         self.connect()
