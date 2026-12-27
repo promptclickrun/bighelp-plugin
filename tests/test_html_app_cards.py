@@ -88,28 +88,34 @@ class HtmlAppCardTests(unittest.TestCase):
     def test_products_are_bounded_static_rows_in_the_portable_schema(self):
         validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
         row = {"title": "Bag", "url": "https://shop.example/item", "price": "£39", "previous_price": "£45"}
-        card = app_card(products=[row])
+        card = app_card()
+        card["elements"]["app"]["products"] = [row]
         validator.validate(card)
-        self.assertEqual([row], render(card)["elements"]["app"]["props"]["products"])
+        self.assertEqual([row], render(card)["elements"]["app"]["products"])
         for rows in ([], [row] * 6, [dict(row, price="x" * 41)], [dict(row, thumbnail_jpeg="bad")],
                      [dict(row, url="http://shop.example/item")], [dict(row, extra="ignored")]):
             with self.subTest(rows=rows):
-                bad = app_card(products=rows)
+                bad = app_card()
+                bad["elements"]["app"]["products"] = rows
                 self.assertFalse(validator.is_valid(bad))
                 with self.assertRaises(BighelpCardError):
                     render(bad)
 
-    def test_display_only_rows_cannot_claim_page_features(self):
+    def test_comparison_has_only_a_matching_static_text_fallback(self):
         validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
-        props = dict(products_only=True, products=[dict(title="Bag", url="https://shop.example/item")],
-                     sends_answers=False, live=False)
-        validator.validate(app_card(**props))
-        render(app_card(**props))
-        for bad in (dict(props, live=True), dict(props, sends_answers=True), dict(products_only=True)):
-            card = app_card(**bad)
-            self.assertFalse(validator.is_valid(card))
-            with self.assertRaises(BighelpCardError):
-                render(card)
+        row = dict(title="Bag", url="https://shop.example/item", price="£39")
+        card = app_card()
+        element = dict(type="text", props={"value": {"literal": "Bag — £39"}}, children=[], products=[row])
+        card.update(root="comparison", elements={"comparison": element})
+        validator.validate(card)
+        render(card)
+        with self.assertRaises(BighelpCardError):
+            render_card(card, now=NOW)
+        element["props"]["value"] = "Different offer"
+        with self.assertRaises(BighelpCardError):
+            render(card)
+        with self.assertRaises(BighelpCardError):
+            render(app_card(products=[row]))
 
     def test_props_require_the_four_base_keys(self):
         for missing in ("app_id", "description", "sends_answers", "live"):

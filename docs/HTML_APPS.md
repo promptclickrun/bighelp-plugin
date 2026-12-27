@@ -14,9 +14,9 @@ note, like the other card components in [Cards](CARDS.md).
 
 ## The `html_app` card element
 
-Only `bighelp_show_app` makes a page. A shopping comparison can also use this element without a page. `bighelp_render_card` and card templates refuse it (`apps_tool_only`), and
+Only `bighelp_show_app` makes a page. `bighelp_render_card` and card templates refuse it (`apps_tool_only`), and
 the card tool's parameters don't list it. It is the root and only element of its card, a leaf with no
-children, and the first four props are required:
+children, and all four props are required:
 
 | Prop | Value |
 | --- | --- |
@@ -24,8 +24,6 @@ children, and the first four props are required:
 | `description` | 1 to 240 characters, single spaces, no control characters |
 | `sends_answers` | true or false |
 | `live` | true when the app has data (`data` or `data_path` was given) |
-| `products` | Optional static shopping rows for a chat that supports them |
-| `products_only` | When present, must be true. Requires products and both live and sends_answers false. No page. |
 
 The card the tool renders:
 
@@ -42,9 +40,11 @@ The shared example is `fixtures/loopdy_card_v1/static-html-app.json`.
 
 ### Shopping rows
 
-The plugin advertises `native-html-products-v1` alongside `native-html-apps-v1`. Only the latest
-`people/speaking` note for this chat can opt in by listing both `html_app` and `html_app_products`
-in `renders`. Older apps that draw HTML apps get the original four props.
+The plugin advertises `native-html-products-v1` alongside `native-html-apps-v1`.
+The latest `people/speaking` note must list both `html_app` and `html_app_products` in
+`renders` to add rows. This session hint can be stale if clients overlap or a note fails.
+The element always keeps its four original props. Optional `products` sits **beside** `props`
+so older readers can still open the app on replay or downgrade.
 
 Pass one to five products explicitly to `bighelp_show_app`, for example:
 
@@ -69,24 +69,25 @@ change a comparison already in a message.
 
 ### Automatic comparisons
 
-On Hermes versions with `transform_llm_output`, the plugin also checks the final reply of a
-`bighelp` turn with a session ID, a turn ID and both render names above. Structured cards take
-priority. A reply containing a fenced block is left alone. For example, a reply can include
+Hermes 0.21.x supports explicit rows. Its finalizer supplies no `turn_id`, so automatic
+comparisons leave Markdown alone. Where the `transform_llm_output` hook supplies a turn ID,
+the plugin checks only the current Bighelp reply with a session ID and the render hint above.
+A turn ID does not identify a client.
 
-    - [Canvas bag](https://shop.example/canvas) — £39
-    - [Folding bag](https://store.example/folding) — 19,95 €
+```markdown
+- [Canvas bag](https://shop.example/products/canvas) — £39
+```
 
-A numbered list also works, as does a heading like `### Canvas bag – £39` immediately followed by
-a Markdown link on its own line. Only matching lines become rows. This is a conservative fallback
-for one to five distinct links with simple HTTPS paths and a recognizable price. Query strings,
-fragments and ambiguous lines are skipped. The plugin does not verify merchants or prices.
-The original reply remains visible, including caveats and items that could not be recognized.
+A list item must pair one linked title and its price on the same line. Only simple HTTPS
+detail paths under /product/, /products/, /produkt/, /p/ or /dp/ qualify. Headings, separate
+links, queries and fragments do not qualify. Fenced replies, suspect account or invoice
+matches, more than five matches or duplicate destinations (including host case differences)
+skip the comparison. These checks are deliberately conservative and cannot verify store content.
 
-The appended card uses `products_only: true`. Its random app ID has no backing page. There is
-no Open App action, browser access, network request, image extraction, shared cache or history
-lookup. The plugin reads only this reply (up to 24,000 characters) and the chat's declared
-render names. The rows stay in the message under the same retention and access rules. Turning
-off Link Previews hides the comparison. With no match or an unsupported client, the reply is unchanged.
+The original Markdown stays intact. A single ordinary `text` element carries a literal list
+of titles and prices in `props.value.literal` and optional `products` beside `props`. Old clients
+show the text. New clients can hide the comparison with Link Previews off. No page, browser
+state, history lookup, thumbnail download or shared preview store is involved.
 
 ## Tools
 

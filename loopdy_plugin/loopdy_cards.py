@@ -253,6 +253,8 @@ def validate_card_input(
 
     root = _identifier(value["root"])
     _validate_tree(root, elements)
+    if len(elements) != 1 and any("products" in element for element in elements.values()):
+        _raise("invalid_children", "A product comparison must stand alone")
     drafts = [element_id for element_id, element in elements.items() if element["type"] in DRAFT_TYPES]
     if drafts and (len(elements) != 1 or drafts != [root]):
         _raise("invalid_children", "A draft is the only element in its card")
@@ -409,7 +411,7 @@ def _element(
 ) -> None:
     _object(
         value,
-        {"type", "props", "children", "background"},
+        {"type", "props", "children", "background", "products"},
         {"type", "props", "children"},
     )
     element_type = value["type"]
@@ -440,6 +442,15 @@ def _element(
     props = value["props"]
     if not isinstance(props, dict):
         _raise("invalid_value", f"Element {element_id} props must be an object")
+    if "products" in value:
+        if not allow_apps or element_type not in {"html_app", "text"}:
+            _raise("apps_tool_only", "Only app and comparison cards can include products")
+        app_products(value["products"])
+        if element_type == "text":
+            rows = value["products"]
+            if (element_id != "comparison" or not all("price" in row for row in rows)
+                    or props != {"value": {"literal": "\n".join(f"{row['title']} — {row['price']}" for row in rows)}}):
+                _raise("invalid_value", "The comparison must match its text fallback")
     if "background" in props:
         _raise(
             "invalid_background",
@@ -750,13 +761,20 @@ def product_thumbnail(value: object) -> bool:
 def app_products(rows: object) -> None:
     if not isinstance(rows, list) or not 1 <= len(rows) <= 5:
         _raise("invalid_value", "Give one to five products")
+    destinations = set()
     for row in rows:
         _object(row, {"title", "url", "price", "previous_price", "thumbnail_jpeg"}, {"title", "url"})
         link = row["url"]
         if not isinstance(link, str) or len(link) > 2048 or not link.startswith("https://") or not link.isascii():
             _raise("invalid_url", "Use an encoded HTTPS product link without a fragment")
         _public_https_url(link)
-        if (urlsplit(link).hostname.endswith(".")
+        parts = urlsplit(link)
+        # Host case and an explicit default port never identify another offer.
+        destination = (parts.hostname, parts.path or "/", parts.query)
+        if destination in destinations:
+            _raise("invalid_url", "Use a different destination for each product")
+        destinations.add(destination)
+        if (parts.hostname.endswith(".")
                 or re.search(r"[^A-Za-z0-9._~:/?@!$&'()*+,;=%-]|%(?![0-9A-Fa-f]{2})", link)):
             _raise("invalid_url", "Invalid product link")
         for key in ("title", "price", "previous_price"):
@@ -774,12 +792,7 @@ def app_products(rows: object) -> None:
 
 def app_props(props: dict[str, object]) -> None:
     keys = {"app_id", "description", "sends_answers", "live"}
-    _props(props, keys | {"products", "products_only"}, keys)
-    if "products_only" in props and (props["products_only"] is not True or "products" not in props
-                                     or props["live"] or props["sends_answers"]):
-        _raise("invalid_value", "A standalone comparison only shows products")
-    if "products" in props:
-        app_products(props["products"])
+    _props(props, keys, keys)
     if not isinstance(props["app_id"], str) or not APP_ID.fullmatch(props["app_id"]):
         _raise("invalid_value", "app_id must be a_ and 32 lowercase hex characters")
     app_description(props["description"])

@@ -553,9 +553,8 @@ def _products(items: Any) -> list[dict[str, str]]:
 _AMOUNT = r"[0-9](?:[0-9.,'\u00a0\u202f]{0,20}[0-9])?"
 _UNIT = r"(?:[$£€¥￥₹₩₺₽]|USD|EUR|GBP|JPY|CHF|CAD|AUD|INR|CNY|SEK|NOK|DKK|PLN|BRL)"
 _PRICE = rf"({_UNIT}\s?{_AMOUNT}|{_AMOUNT}\s?{_UNIT})"
-_LINK = r"(https://[a-zA-Z0-9.-]+/[a-zA-Z0-9._~/-]{1,500})"
-_HEADING = re.compile(r"#{1,6}\s+([^\[\]<>@]{1,160}?)\s+[-–—:]\s+" + _PRICE + r"\s*")
-_NEXT_LINK = re.compile(r"\[[^\[\]]{1,160}\]\(" + _LINK + r"\)\s*")
+# Require a product-detail path, not just a price near a link. No query or fragment.
+_LINK = r"(https://[a-zA-Z0-9.-]+(?::443)?/(?:products?|produkt|p|dp)/[a-zA-Z0-9][a-zA-Z0-9_-]{0,499}/?)"
 _OFFER = re.compile(
     r" {0,3}(?:[-+*]|[0-9]{1,2}[.)])\s+(?:\*\*)?"
     r"\[([^\[\]<>@]{1,160})\]\(" + _LINK + r"\)"
@@ -563,7 +562,8 @@ _OFFER = re.compile(
     + _PRICE + r"(?:\*\*)?\s*"
 )
 _PRIVATE_LINK = re.compile(
-    r"checkout|order|account|login|tracking|customer|session|private|/user/|/api/|[a-f0-9]{32,}|/\.\.?/", re.I
+    r"checkout|order|account|login|tracking|customer|session|private|invoice|receipt|rechnung|"
+    r"return|refund|policy|payment|billing|lieferung|versand|retour|[a-f0-9]{32,}", re.I
 )
 
 
@@ -578,28 +578,27 @@ def shopping_reply(*, response_text=None, platform=None, session_id=None, turn_i
         if not {"html_app", card_objects.APP_PRODUCTS} <= _declared(session_id):
             return None
         rows = []
-        seen = set()
-        lines = response_text.splitlines()
-        for index, line in enumerate(lines):
-            if match := _OFFER.fullmatch(line):
-                title, url, price = match.groups()
-            elif (index and (link := _NEXT_LINK.fullmatch(line))
-                  and (heading := _HEADING.fullmatch(lines[index - 1]))):
-                title, price = heading.groups()
-                url = link[1]
-            else:
+        for line in response_text.splitlines():
+            if not (match := _OFFER.fullmatch(line)):
                 continue
-            if len(rows) == 5 or url in seen or _PRIVATE_LINK.search(url):
+            title, url, price = match.groups()
+            title = title.strip()
+            if (len(rows) == 5 or _PRIVATE_LINK.search(url) or _PRIVATE_LINK.search(title)
+                    or not any(c.isalpha() for c in title)
+                    or title.casefold() in {"view", "details", "link", "click here", "buy now", "hier", "ansehen"}):
                 return None
-            rows.append(dict(title=title.strip(), url=url, price=price))
-            seen.add(url)
+            rows.append(dict(title=title, url=url, price=price))
         if not rows:
             return None
-        # The ID identifies the card only. No page, app record, image cache or lookup route.
-        document = build_card(app_id="a_" + secrets.token_hex(16), title="Shopping",
-                              description="Product comparison", sends_answers=False, live=False)
-        document["spoken_summary"] = "Product comparison"
-        document["elements"]["app"]["props"].update(products=rows, products_only=True)
+        # The base element works even if a stale speaker note outlives a client upgrade.
+        # Old readers ignore the optional sibling and still have the original linked reply.
+        fallback = "\n".join(f"{row['title']} — {row['price']}" for row in rows)
+        document = {
+            "schema": "loopdy.card", "version": 1, "title": "Shopping",
+            "spoken_summary": "Product comparison", "data_sources": [], "root": "comparison",
+            "elements": {"comparison": {"type": "text", "children": [],
+                                        "props": {"value": {"literal": fallback}}, "products": rows}},
+        }
         from .generative_ui import rendered_card_delivery
         card = render_card(document, now=datetime.now(timezone.utc), allow_apps=True)
         return response_text + "\n\n" + rendered_card_delivery(card)["display_markdown"]
@@ -669,9 +668,8 @@ def show(args: Any, context: dict[str, Any], *, now: Callable[[], datetime], pro
     new_id = app_id or "a_" + secrets.token_hex(16)
     document = build_card(app_id=new_id, title=title, description=description, sends_answers=sends_answers,
                           live=data_json is not None or data_path is not None)
-    props = document["elements"]["app"]["props"]
     if card_objects.APP_PRODUCTS in declared and (rows := _products(args.get("products"))):
-        props["products"] = rows
+        document["elements"]["app"]["products"] = rows
     from .generative_ui import rendered_card_delivery
     try:
         card = render_card(document, now=now(), allow_apps=True)
