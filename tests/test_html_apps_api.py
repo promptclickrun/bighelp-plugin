@@ -45,7 +45,9 @@ class HtmlAppRouteTests(unittest.TestCase):
         self.assertEqual(code, response.json()["error"]["code"])
 
     def test_the_feature_is_advertised(self):
-        self.assertIn("native-html-apps-v1", self.context().json()["features"])
+        features = self.context().json()["features"]
+        self.assertIn("native-html-apps-v1", features)
+        self.assertIn("native-html-products-v1", features)
 
     def test_get_answers_the_app_and_its_page(self):
         response = self.route("get", {"appId": self.app_id})

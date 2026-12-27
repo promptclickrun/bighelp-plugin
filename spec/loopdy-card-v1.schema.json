@@ -592,6 +592,22 @@
       "required": ["kind", "title"],
       "additionalProperties": false
     },
+    "products": {
+      "type": "array", "minItems": 1, "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["title", "url"],
+        "additionalProperties": false,
+        "dependentRequired": { "previous_price": ["price"] },
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "url": { "type": "string", "pattern": "^https://", "maxLength": 2048 },
+          "price": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "previous_price": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "thumbnail_jpeg": { "type": "string", "pattern": "^/9j/", "maxLength": 8192 }
+        }
+      }
+    },
     "htmlAppProps": {
       "description": "An interactive HTML app the person opens from the card. Set by the plugin's bighelp_show_app, never by an agent. An app is the only element in its card.",
       "type": "object",
@@ -797,6 +813,7 @@
           "type": "object",
           "properties": {
             "type": { "const": "text" },
+            "products": { "$ref": "#/$defs/products" },
             "props": { "$ref": "#/$defs/textProps" },
             "children": { "$ref": "#/$defs/leafChildren" }
           },
@@ -952,6 +969,7 @@
           "type": "object",
           "properties": {
             "type": { "const": "html_app" },
+            "products": { "$ref": "#/$defs/products" },
             "props": { "$ref": "#/$defs/htmlAppProps" },
             "children": { "$ref": "#/$defs/leafChildren" }
           },

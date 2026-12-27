@@ -442,7 +442,7 @@ class RegistrationTests(unittest.TestCase):
             } | ({"on_room_member_activity"} if "on_room_member_activity" in VALID_HOOKS else set())
               | ({"on_stream_delta"} if {"on_room_member_activity", "on_stream_delta"} <= VALID_HOOKS else set())
               # Provider telemetry, stream start and the sealed activity detail, where Hermes has these hooks.
-              | ({"pre_api_request", "on_stream_start", "post_api_request"} & VALID_HOOKS),
+              | ({"pre_api_request", "on_stream_start", "post_api_request", "transform_llm_output"} & VALID_HOOKS),
         )
         self.assertEqual(set(context.skills), {"bighelp-feed-and-ideas", "bighelp", "generative-ui",
                                                "custom-theme-authoring"})

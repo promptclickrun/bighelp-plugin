@@ -69,10 +69,13 @@ class Host:
         return self.call("bighelp_update_app_data", {"app_id": app_id, "data": data}, session)
 
     def props(self, result: dict) -> dict:
+        return self.element(result)["props"]
+
+    def element(self, result: dict) -> dict:
         self.assert_ok(result)
         card = extract_rendered_envelope({key: result[key] for key in
                                           ("schema", "version", "card", "display_markdown", "instruction")})
-        return card["elements"]["app"]["props"]
+        return card["elements"]["app"]
 
     @staticmethod
     def assert_ok(result: dict) -> None:
@@ -87,6 +90,70 @@ class ToolCase(unittest.TestCase):
     def assert_refused(self, result: dict, code: str) -> str:
         self.assertEqual({"success": False, "error": code, "message": result.get("message")}, result)
         return result["message"]
+
+
+class ShoppingTests(ToolCase):
+    def setUp(self):
+        super().setUp()
+        self.host.people.set_renders(CHAT, ["html_app", "html_app_products"])
+        self.bag = {"title": "Bag", "url": "https://shop.example/item?id=1"}
+
+    def test_distinct_links_local_prices_and_missing_price(self):
+        rows = [dict(self.bag, price="£39", previous_price="£45"),
+                dict(self.bag, url="https://shop.example/item?id=2", price="￥2,000"),
+                {"title": "Étui", "url": "https://store.example/case"}]
+        result = self.host.show(products=rows)
+        self.assertEqual(rows, self.host.element(result)["products"])
+        self.assertFalse(self.host.props(result)["live"])
+        self.assertIn("products", html_apps.show_parameters()["properties"])
+
+    def test_only_the_current_chats_explicit_opt_in_counts(self):
+        self.host.people.set_renders(OTHER_CHAT, ["html_app", "html_app_products"])
+        self.host.people.set_renders(CHAT, ["html_app"])
+        self.assertNotIn("products", self.host.element(self.host.show(products=[self.bag])))
+        self.host.people.set_renders(CHAT, ["html_app_products"])
+        self.assert_refused(self.host.show(products=[self.bag]), "apps_unavailable")
+
+    def test_old_reader_replays_app_after_another_client_declared_products(self):
+        result = self.host.show(products=[self.bag])
+        self.host.people.set_renders(CHAT, ["html_app"])
+        element = self.host.element(json.loads(json.dumps(result)))
+        self.assertEqual(element["type"], "html_app")
+        self.assertEqual(set(element["props"]), {"app_id", "description", "live", "sends_answers"})
+        self.assertEqual(element["props"]["app_id"], result["app_id"])
+        self.assertEqual(element["products"], [self.bag])
+
+    def test_page_data_is_never_copied_into_the_chat_implicitly(self):
+        result = self.host.show(data={"kind": "shopping", "items": [self.bag]})
+        self.assertNotIn("products", self.host.element(result))
+
+    def test_structured_preview_items_use_the_card_field_names(self):
+        row = dict(self.bag, detail="shop.example", price="12,50 €", previous="19 €",
+                   image="data:image/jpeg;base64,/9j/2Q==")
+        result = self.host.show(products=[row])
+        self.assertEqual([dict(self.bag, price="12,50 €", previous_price="19 €", thumbnail_jpeg="/9j/2Q==")],
+                         self.host.element(result)["products"])
+
+    def test_five_large_thumbnails_fit_the_chat_document_limit(self):
+        row = dict(self.bag, title="👜" * 160, url="https://shop.example/" + "x" * 2000,
+                   thumbnail_jpeg="/9j/" + "AAAA" * 2046 + "/9k=")
+        rows = [dict(row, url=row["url"] + str(i)) for i in range(5)]
+        result = self.host.show(products=rows)
+        self.assertEqual(rows, self.host.element(result)["products"])
+        self.assertLess(len(result["display_markdown"].encode()), 65_536)
+
+    def test_bad_optional_images_leave_the_link(self):
+        for image in ("https://example.org/photo", "oops", "A" * 8193):
+            with self.subTest(image=image[:10]):
+                result = self.host.show(products=[dict(self.bag, thumbnail_jpeg=image)])
+                self.assertEqual([self.bag], self.host.element(result)["products"])
+
+    def test_invalid_comparison_keeps_open_app_without_partial_results(self):
+        for rows in ([], [self.bag] * 6, [self.bag] * 2,
+                     [self.bag, dict(self.bag, price="£14", url="https://SHOP.example:443/item?id=1")], [self.bag, {}], [dict(self.bag, title="x" * 161)],
+                     [dict(self.bag, url="http://shop.example/bag")], [dict(self.bag, url="https://127.0.0.1/bag")]):
+            with self.subTest(rows=rows):
+                self.assertNotIn("products", self.host.element(self.host.show(products=rows)))
 
 
 class ShowAppTests(ToolCase):

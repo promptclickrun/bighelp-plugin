@@ -53,6 +53,7 @@ PROCESS_FEATURES = (
     "native-core-files-chat-v1",
     "native-app-state-v1",
     "native-html-apps-v1",
+    "native-html-products-v1",
     "native-agents-background-v1",
     "native-agents-today-v1",
     "native-agents-today-detail-v1",
@@ -157,10 +158,10 @@ class NativeStartupLoggingTests(unittest.TestCase):
                                  CHAT_CAPABILITY=PROCESS_FEATURES[57], available=Mock(return_value=True))
         self.app_state = module("loopdy_plugin.app_state", CAPABILITY=PROCESS_FEATURES[58],
                                 available=Mock(return_value=True))
-        self.agents_background = module("loopdy_plugin.agents_background", CAPABILITY=PROCESS_FEATURES[60],
+        self.agents_background = module("loopdy_plugin.agents_background", CAPABILITY=PROCESS_FEATURES[61],
                                         available=Mock(return_value=True))
-        self.agents_today = module("loopdy_plugin.agents_today", CAPABILITY=PROCESS_FEATURES[61],
-                                   DETAIL_CAPABILITY=PROCESS_FEATURES[62],
+        self.agents_today = module("loopdy_plugin.agents_today", CAPABILITY=PROCESS_FEATURES[62],
+                                   DETAIL_CAPABILITY=PROCESS_FEATURES[63],
                                    available=Mock(return_value=True))
         self.spaces = module("loopdy_plugin.spaces", CAPABILITY=PROCESS_FEATURES[-1],
                              available=Mock(return_value=True))

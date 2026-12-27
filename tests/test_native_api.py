@@ -243,7 +243,7 @@ class NativeAPITests(unittest.TestCase):
         if app_state_available():
             expected.append("native-app-state-v1")
         if people_available():
-            expected.append("native-html-apps-v1")
+            expected.extend(("native-html-apps-v1", "native-html-products-v1"))
         from loopdy_plugin.agents_background import available as background_available
         if background_available():
             expected.extend(("native-agents-background-v1", "native-agents-today-v1", "native-agents-today-detail-v1"))
@@ -744,6 +744,31 @@ class NativeAPITests(unittest.TestCase):
         for bad in ([f"name{number}" for number in range(9)], ["Place"], ["x" * 40], [1], "place", [None]):
             with self.subTest(bad=bad):
                 self.assertEqual(speaking(renders=bad).status_code, 422)
+
+    def test_failed_older_speaker_note_leaves_a_readable_comparison(self):
+        from loopdy_plugin import html_apps, people
+
+        chat = "20261022_101500_abc123"
+        body = {"agentId": "default", "sessionId": chat, "personId": "11111111-1111-4111-8111-111111111111",
+                "renders": ["contact", "place", "music", "contact_draft", "event_draft",
+                            "space_draft", "html_app", "html_app_products"]}
+        path = PREFIX + "/people/speaking"
+        self.assertEqual(self.client.post(path, headers=self.headers(), json=body).status_code, 200)
+        body["renders"].pop()
+        headers = self.headers()
+        headers["If-Match"] = '"stale"'
+        self.assertEqual(self.client.post(path, headers=headers, json=body).status_code, 412)
+        store = people.store_for_profile("default")
+        self.assertIn("html_app_products", store.renders(chat))
+        reply = "- [Bag](https://shop.example/products/bag) — £39"
+        with patch.object(people, "current_store", lambda: store):
+            result = html_apps.shopping_reply(platform="bighelp", session_id=chat, turn_id="older",
+                                              response_text=reply)
+        self.assertTrue(result.startswith(reply))
+        card = json.loads(result.split("```loopdy-card\n")[1].split("\n```")[0])
+        root = card["elements"][card["root"]]
+        self.assertEqual(root["type"], "text")
+        self.assertEqual(root["props"], {"value": {"literal": "Bag — £39"}})
 
     def test_agents_share_the_default_agents_plugins(self):
         from loopdy_plugin.plugin_links import available
