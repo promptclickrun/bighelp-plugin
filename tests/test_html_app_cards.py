@@ -85,7 +85,21 @@ class HtmlAppCardTests(unittest.TestCase):
         # The card tool's own parameters never mention apps.
         self.assertNotIn("html_app", json.dumps(context.schemas["bighelp_render_card"]["parameters"]))
 
-    def test_props_are_exactly_the_four_keys(self):
+    def test_products_are_bounded_static_rows_in_the_portable_schema(self):
+        validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
+        row = {"title": "Bag", "url": "https://shop.example/item", "price": "£39", "previous_price": "£45"}
+        card = app_card(products=[row])
+        validator.validate(card)
+        self.assertEqual([row], render(card)["elements"]["app"]["props"]["products"])
+        for rows in ([], [row] * 6, [dict(row, price="x" * 41)], [dict(row, thumbnail_jpeg="bad")],
+                     [dict(row, url="http://shop.example/item")], [dict(row, extra="ignored")]):
+            with self.subTest(rows=rows):
+                bad = app_card(products=rows)
+                self.assertFalse(validator.is_valid(bad))
+                with self.assertRaises(BighelpCardError):
+                    render(bad)
+
+    def test_props_require_the_four_base_keys(self):
         for missing in ("app_id", "description", "sends_answers", "live"):
             props = app_card()["elements"]["app"]["props"]
             del props[missing]

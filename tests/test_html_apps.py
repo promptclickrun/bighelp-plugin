@@ -89,6 +89,59 @@ class ToolCase(unittest.TestCase):
         return result["message"]
 
 
+class ShoppingTests(ToolCase):
+    def setUp(self):
+        super().setUp()
+        self.host.people.set_renders(CHAT, ["html_app", "html_app_products"])
+        self.bag = {"title": "Bag", "url": "https://shop.example/item?id=1"}
+
+    def test_distinct_links_local_prices_and_missing_price(self):
+        rows = [dict(self.bag, price="£39", previous_price="£45"),
+                dict(self.bag, url="https://shop.example/item?id=2", price="￥2,000"),
+                {"title": "Étui", "url": "https://store.example/case"}]
+        result = self.host.show(products=rows)
+        self.assertEqual(rows, self.host.props(result)["products"])
+        self.assertFalse(self.host.props(result)["live"])
+        self.assertIn("products", html_apps.show_parameters()["properties"])
+
+    def test_only_the_current_chats_explicit_opt_in_counts(self):
+        self.host.people.set_renders(OTHER_CHAT, ["html_app", "html_app_products"])
+        self.host.people.set_renders(CHAT, ["html_app"])
+        self.assertNotIn("products", self.host.props(self.host.show(products=[self.bag])))
+        self.host.people.set_renders(CHAT, ["html_app_products"])
+        self.assert_refused(self.host.show(products=[self.bag]), "apps_unavailable")
+
+    def test_page_data_is_never_copied_into_the_chat_implicitly(self):
+        result = self.host.show(data={"kind": "shopping", "items": [self.bag]})
+        self.assertNotIn("products", self.host.props(result))
+
+    def test_structured_preview_items_use_the_card_field_names(self):
+        row = dict(self.bag, detail="shop.example", price="12,50 €", previous="19 €",
+                   image="data:image/jpeg;base64,/9j/2Q==")
+        result = self.host.show(products=[row])
+        self.assertEqual([dict(self.bag, price="12,50 €", previous_price="19 €", thumbnail_jpeg="/9j/2Q==")],
+                         self.host.props(result)["products"])
+
+    def test_five_large_thumbnails_fit_the_chat_document_limit(self):
+        row = dict(self.bag, title="👜" * 160, url="https://shop.example/" + "x" * 2000,
+                   thumbnail_jpeg="/9j/" + "AAAA" * 2046 + "/9k=")
+        result = self.host.show(products=[row] * 5)
+        self.assertEqual([row] * 5, self.host.props(result)["products"])
+        self.assertLess(len(result["display_markdown"].encode()), 65_536)
+
+    def test_bad_optional_images_leave_the_link(self):
+        for image in ("https://example.org/photo", "oops", "A" * 8193):
+            with self.subTest(image=image[:10]):
+                result = self.host.show(products=[dict(self.bag, thumbnail_jpeg=image)])
+                self.assertEqual([self.bag], self.host.props(result)["products"])
+
+    def test_invalid_comparison_keeps_open_app_without_partial_results(self):
+        for rows in ([], [self.bag] * 6, [self.bag, {}], [dict(self.bag, title="x" * 161)],
+                     [dict(self.bag, url="http://shop.example/bag")], [dict(self.bag, url="https://127.0.0.1/bag")]):
+            with self.subTest(rows=rows):
+                self.assertNotIn("products", self.host.props(self.host.show(products=rows)))
+
+
 class ShowAppTests(ToolCase):
     def test_a_new_app_gets_its_card_and_is_kept(self):
         result = self.host.show(sends_answers=True, data={"stops": ["Reno"]})

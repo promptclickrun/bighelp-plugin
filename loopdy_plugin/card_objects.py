@@ -40,7 +40,8 @@ Renders = Callable[[str], Iterable[str]]
 
 # What a chat's app may say it draws: the object components, the photo drafts (image_drafts.py),
 # HTML apps (html_apps.py) and space drafts (spaces.py).
-DECLARABLE = OBJECT_TYPES | DRAFT_TYPES | APP_TYPES | SPACE_TYPES
+APP_PRODUCTS = "html_app_products"  # Optional props, never a separate element.
+DECLARABLE = OBJECT_TYPES | DRAFT_TYPES | APP_TYPES | SPACE_TYPES | {APP_PRODUCTS}
 
 
 def known(names: Iterable[Any]) -> frozenset[str]:

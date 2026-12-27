@@ -604,7 +604,23 @@
           "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
         },
         "sends_answers": { "type": "boolean" },
-        "live": { "type": "boolean" }
+        "live": { "type": "boolean" },
+        "products": {
+          "type": "array", "minItems": 1, "maxItems": 5,
+          "items": {
+            "type": "object",
+            "required": ["title", "url"],
+            "additionalProperties": false,
+            "dependentRequired": { "previous_price": ["price"] },
+            "properties": {
+              "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+              "url": { "type": "string", "pattern": "^https://", "maxLength": 2048 },
+              "price": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "previous_price": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "thumbnail_jpeg": { "type": "string", "pattern": "^/9j/", "maxLength": 8192 }
+            }
+          }
+        }
       },
       "required": ["app_id", "description", "sends_answers", "live"],
       "additionalProperties": false

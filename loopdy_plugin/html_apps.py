@@ -32,12 +32,14 @@ from typing import Any, Callable, Iterator
 
 from . import card_objects, tool_session
 from .image_drafts import _BRIDGE
-from .loopdy_cards import APP_ID, APP_TYPES, MAX_APP_DESCRIPTION, BighelpCardError, render_card
+from .loopdy_cards import (APP_ID, APP_TYPES, MAX_APP_DESCRIPTION, BighelpCardError, app_products,
+                           product_thumbnail, render_card)
 from .naming import TOOLSET
 
 logger = logging.getLogger("hermes.plugins.bighelp")
 
 CAPABILITY = "native-html-apps-v1"
+PRODUCTS_CAPABILITY = "native-html-products-v1"
 SESSION_SOURCE = "bighelp"
 MAX_APPS = 200
 MAX_TITLE = 60
@@ -433,7 +435,7 @@ def _session(context: dict[str, Any]) -> str:
 
 def _declared(session_id: str) -> frozenset[str]:
     try:
-        return card_objects.declared_for(session_id) & APP_TYPES
+        return card_objects.declared_for(session_id)
     except Exception as error:  # a broken store refuses, never shows a card the app can't draw
         logger.debug("Bighelp app renders lookup failed: %s", type(error).__name__)
         return frozenset()
@@ -519,6 +521,33 @@ def _data_path(path: Any, profile: str) -> tuple[str, str | None]:
     return path, None
 
 
+def _products(items: Any) -> list[dict[str, str]]:
+    """Only explicit chat rows. Never expose page data or fetch an image URL."""
+    if not isinstance(items, list) or not 1 <= len(items) <= 5:
+        return []
+    rows = []
+    for item in items:
+        if not isinstance(item, dict):
+            return []
+        row = {"title": item.get("title"), "url": item.get("url")}
+        if item.get("price"):
+            row["price"] = item["price"]
+            previous = item.get("previous_price", item.get("previous"))
+            if previous:
+                row["previous_price"] = previous
+        image = item.get("thumbnail_jpeg", item.get("image"))
+        if isinstance(image, str) and len(image) <= 8192 + len("data:image/jpeg;base64,"):
+            encoded = image.removeprefix("data:image/jpeg;base64,")
+            if product_thumbnail(encoded):
+                row["thumbnail_jpeg"] = encoded
+        rows.append(row)
+    try:
+        app_products(rows)
+    except BighelpCardError:
+        return []
+    return rows
+
+
 def build_card(*, app_id: str, title: str, description: str, sends_answers: bool, live: bool) -> dict[str, Any]:
     return {
         "schema": "loopdy.card",
@@ -543,12 +572,13 @@ def _show_note(sends_answers: bool, data_problem: str | None) -> str:
 
 
 def show(args: Any, context: dict[str, Any], *, now: Callable[[], datetime], profile: str) -> dict[str, Any]:
-    allowed = {"title", "description", "html", "path", "data", "data_path", "sends_answers", "app_id"}
+    allowed = {"title", "description", "html", "path", "data", "data_path", "sends_answers", "app_id", "products"}
     if not isinstance(args, dict) or set(args) - allowed or "title" not in args or "description" not in args:
         raise _ToolError("invalid_arguments", "Arguments are title and description, exactly one of html or "
-                         "path, and optionally data or data_path, sends_answers and app_id.")
+                         "path, and optionally data or data_path, products, sends_answers and app_id.")
     session_id = _session(context)
-    if not _declared(session_id):
+    declared = _declared(session_id)
+    if not declared & APP_TYPES:
         raise _ToolError("apps_unavailable", UPDATE_NOTE)
     app_id = args.get("app_id")
     if app_id is not None and (not isinstance(app_id, str) or APP_ID.fullmatch(app_id) is None):
@@ -579,6 +609,9 @@ def show(args: Any, context: dict[str, Any], *, now: Callable[[], datetime], pro
     new_id = app_id or "a_" + secrets.token_hex(16)
     document = build_card(app_id=new_id, title=title, description=description, sends_answers=sends_answers,
                           live=data_json is not None or data_path is not None)
+    props = document["elements"]["app"]["props"]
+    if card_objects.APP_PRODUCTS in declared and (rows := _products(args.get("products"))):
+        props["products"] = rows
     from .generative_ui import rendered_card_delivery
     try:
         card = render_card(document, now=now(), allow_apps=True)
@@ -656,6 +689,19 @@ def show_parameters() -> dict[str, Any]:
         "path": {"type": "string", "description": "An .html or .htm file in your working folder. Give this or html."},
         "data": {"type": _DATA_TYPES, "description": "Inline data for the app. Give this or data_path."},
         "data_path": {"type": "string", "description": "A JSON file in your working folder, read fresh each time."},
+        "products": {
+            "type": "array", "minItems": 1, "maxItems": 5,
+            "description": "Optional public shopping rows for chat history. Keep prices and caveats in your reply. "
+                           "Use localized price strings and only supplied base64 JPEG thumbnails, never image URLs.",
+            "items": {"type": "object", "additionalProperties": False, "required": ["title", "url"],
+                      "properties": {
+                          "title": {"type": "string", "minLength": 1, "maxLength": 160},
+                          "url": {"type": "string", "pattern": "^https://", "maxLength": 2048},
+                          "price": {"type": "string", "minLength": 1, "maxLength": 40},
+                          "previous_price": {"type": "string", "minLength": 1, "maxLength": 40},
+                          "thumbnail_jpeg": {"type": "string", "minLength": 1, "maxLength": 8192},
+                      }},
+        },
         "sends_answers": {"type": "boolean", "description": "Let the app send the person's answer back."},
         "app_id": {"type": "string", "pattern": "^a_[0-9a-f]{32}$",
                    "description": "An app of yours to replace."}}}

@@ -16,7 +16,7 @@ note, like the other card components in [Cards](CARDS.md).
 
 Only `bighelp_show_app` makes one. `bighelp_render_card` and card templates refuse it (`apps_tool_only`), and
 the card tool's parameters don't list it. It is the root and only element of its card, a leaf with no
-children, and its props are exactly these four:
+children, and the first four props are required:
 
 | Prop | Value |
 | --- | --- |
@@ -24,6 +24,7 @@ children, and its props are exactly these four:
 | `description` | 1 to 240 characters, single spaces, no control characters |
 | `sends_answers` | true or false |
 | `live` | true when the app has data (`data` or `data_path` was given) |
+| `products` | Optional static shopping rows for a chat that supports them |
 
 The card the tool renders:
 
@@ -37,6 +38,33 @@ The card the tool renders:
 
 The title is 1 to 60 characters. A notification for a reply with this card says `<title>: <description>`.
 The shared example is `fixtures/loopdy_card_v1/static-html-app.json`.
+
+### Shopping rows
+
+The plugin advertises `native-html-products-v1` alongside `native-html-apps-v1`. Only the latest
+`people/speaking` note for this chat can opt in by listing both `html_app` and `html_app_products`
+in `renders`. Older apps that draw HTML apps get the original four props.
+
+Pass one to five products explicitly to `bighelp_show_app`, for example:
+
+```json
+[
+  {"title": "Canvas bag", "url": "https://shop.example/canvas", "price": "£39", "previous_price": "£45"},
+  {"title": "Folding bag", "url": "https://store.example/folding"}
+]
+```
+
+Use a title of 1–160 characters and an encoded public HTTPS product link of at most 2,048 bytes.
+Prices are optional localized strings of up to 40 characters. A previous price needs a current one.
+The optional `thumbnail_jpeg` is a base64 JPEG (at most 8,192 encoded characters). A caller with
+structured shopping results can pass its `items` list directly to the handler. It maps `previous`
+to `previous_price` and strips the JPEG data URI prefix from `image`. It never fetches a URL.
+Missing or invalid thumbnail data leaves the link. An invalid comparison leaves the ordinary card.
+
+Only include public links and images suitable for chat history. The rows travel with the message,
+including when previews are hidden. Keep prices and caveats in the reply for readers without previews.
+The plugin never extracts rows from Markdown, page HTML, `data` or `data_path`. Updating the page
+does not change a comparison already in a message.
 
 ## Tools
 
@@ -52,6 +80,7 @@ Both are in the `bighelp` toolset. Errors come back as `{"success": false, "erro
 | `data` or `data_path` | At most one. `data` is any JSON. `data_path` is a JSON file in the working folder. |
 | `sends_answers` | Optional, default false. |
 | `app_id` | Optional. An app of this agent to replace. |
+| `products` | Optional. [Shopping rows](#shopping-rows) to include in the chat card. |
 
 - `path` and `data_path` are read the way the Files routes read a file: the agent's own working folder only
   (a relative path starts there), no links, never Hermes' own folders or credential files. A `data_path` file

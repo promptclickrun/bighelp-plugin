@@ -243,7 +243,7 @@ class NativeAPITests(unittest.TestCase):
         if app_state_available():
             expected.append("native-app-state-v1")
         if people_available():
-            expected.append("native-html-apps-v1")
+            expected.extend(("native-html-apps-v1", "native-html-products-v1"))
         from loopdy_plugin.agents_background import available as background_available
         if background_available():
             expected.extend(("native-agents-background-v1", "native-agents-today-v1", "native-agents-today-detail-v1"))

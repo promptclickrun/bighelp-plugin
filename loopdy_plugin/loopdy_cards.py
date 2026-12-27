@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import ipaddress
 import json
@@ -736,9 +737,46 @@ def app_description(value: object) -> str:
     return value
 
 
+def product_thumbnail(value: object) -> bool:
+    if not isinstance(value, str) or not 1 <= len(value) <= 8192:
+        return False
+    try:
+        data = base64.b64decode(value, validate=True)
+    except ValueError:
+        return False
+    return data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9")
+
+
+def app_products(rows: object) -> None:
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 5:
+        _raise("invalid_value", "Give one to five products")
+    for row in rows:
+        _object(row, {"title", "url", "price", "previous_price", "thumbnail_jpeg"}, {"title", "url"})
+        link = row["url"]
+        if not isinstance(link, str) or len(link) > 2048 or not link.startswith("https://") or not link.isascii():
+            _raise("invalid_url", "Use an encoded HTTPS product link without a fragment")
+        _public_https_url(link)
+        if (urlsplit(link).hostname.endswith(".")
+                or re.search(r"[^A-Za-z0-9._~:/?@!$&'()*+,;=%-]|%(?![0-9A-Fa-f]{2})", link)):
+            _raise("invalid_url", "Invalid product link")
+        for key in ("title", "price", "previous_price"):
+            if key not in row:
+                continue
+            text = row[key]
+            if (not isinstance(text, str) or len(text) > (160 if key == "title" else 40)
+                    or not text.strip() or any(unicodedata.category(c) in ("Cc", "Cf", "Cs") for c in text)):
+                _raise("invalid_value", "Use a short product title and formatted prices")
+        if "previous_price" in row and "price" not in row:
+            _raise("invalid_value", "A previous price needs a current price")
+        if "thumbnail_jpeg" in row and not product_thumbnail(row["thumbnail_jpeg"]):
+            _raise("invalid_value", "Invalid JPEG thumbnail")
+
+
 def app_props(props: dict[str, object]) -> None:
     keys = {"app_id", "description", "sends_answers", "live"}
-    _props(props, keys, keys)
+    _props(props, keys | {"products"}, keys)
+    if "products" in props:
+        app_products(props["products"])
     if not isinstance(props["app_id"], str) or not APP_ID.fullmatch(props["app_id"]):
         _raise("invalid_value", "app_id must be a_ and 32 lowercase hex characters")
     app_description(props["description"])
