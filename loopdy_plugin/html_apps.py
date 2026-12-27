@@ -548,6 +548,66 @@ def _products(items: Any) -> list[dict[str, str]]:
     return rows
 
 
+# Deliberately narrow fallback for priced Markdown lists. Never inspect a browser,
+# the session history, a previous turn or a page's private data.
+_AMOUNT = r"[0-9](?:[0-9.,'\u00a0\u202f]{0,20}[0-9])?"
+_UNIT = r"(?:[$£€¥￥₹₩₺₽]|USD|EUR|GBP|JPY|CHF|CAD|AUD|INR|CNY|SEK|NOK|DKK|PLN|BRL)"
+_PRICE = rf"({_UNIT}\s?{_AMOUNT}|{_AMOUNT}\s?{_UNIT})"
+_LINK = r"(https://[a-zA-Z0-9.-]+/[a-zA-Z0-9._~/-]{1,500})"
+_HEADING = re.compile(r"#{1,6}\s+([^\[\]<>@]{1,160}?)\s+[-–—:]\s+" + _PRICE + r"\s*")
+_NEXT_LINK = re.compile(r"\[[^\[\]]{1,160}\]\(" + _LINK + r"\)\s*")
+_OFFER = re.compile(
+    r" {0,3}(?:[-+*]|[0-9]{1,2}[.)])\s+(?:\*\*)?"
+    r"\[([^\[\]<>@]{1,160})\]\(" + _LINK + r"\)"
+    r"(?:\*\*)?\s*[-–—:]?\s*(?:\*\*)?"
+    + _PRICE + r"(?:\*\*)?\s*"
+)
+_PRIVATE_LINK = re.compile(
+    r"checkout|order|account|login|tracking|customer|session|private|/user/|/api/|[a-f0-9]{32,}|/\.\.?/", re.I
+)
+
+
+def shopping_reply(*, response_text=None, platform=None, session_id=None, turn_id=None, **_kwargs):
+    """Append a display-only card to this turn or leave Hermes' reply untouched."""
+    if (platform != SESSION_SOURCE or not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id)
+            or not isinstance(turn_id, str) or not turn_id.strip()
+            or not isinstance(response_text, str) or len(response_text) > 24_000
+            or "](https://" not in response_text or "```" in response_text or "~~~" in response_text):
+        return None
+    try:
+        if not {"html_app", card_objects.APP_PRODUCTS} <= _declared(session_id):
+            return None
+        rows = []
+        seen = set()
+        lines = response_text.splitlines()
+        for index, line in enumerate(lines):
+            if match := _OFFER.fullmatch(line):
+                title, url, price = match.groups()
+            elif (index and (link := _NEXT_LINK.fullmatch(line))
+                  and (heading := _HEADING.fullmatch(lines[index - 1]))):
+                title, price = heading.groups()
+                url = link[1]
+            else:
+                continue
+            if len(rows) == 5 or url in seen or _PRIVATE_LINK.search(url):
+                return None
+            rows.append(dict(title=title.strip(), url=url, price=price))
+            seen.add(url)
+        if not rows:
+            return None
+        # The ID identifies the card only. No page, app record, image cache or lookup route.
+        document = build_card(app_id="a_" + secrets.token_hex(16), title="Shopping",
+                              description="Product comparison", sends_answers=False, live=False)
+        document["spoken_summary"] = "Product comparison"
+        document["elements"]["app"]["props"].update(products=rows, products_only=True)
+        from .generative_ui import rendered_card_delivery
+        card = render_card(document, now=datetime.now(timezone.utc), allow_apps=True)
+        return response_text + "\n\n" + rendered_card_delivery(card)["display_markdown"]
+    except Exception as error:
+        logger.debug("Bighelp shopping rows skipped: %s", type(error).__name__)
+        return None
+
+
 def build_card(*, app_id: str, title: str, description: str, sends_answers: bool, live: bool) -> dict[str, Any]:
     return {
         "schema": "loopdy.card",

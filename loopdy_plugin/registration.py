@@ -97,6 +97,13 @@ def register(ctx: Any, *, service: Any | None = None) -> None:
     # HTML apps: interactive pages the person opens from a card in the chat.
     from .html_apps import register as register_html_apps
     register_html_apps(ctx)
+    try:
+        from hermes_cli.plugins import VALID_HOOKS as output_hooks
+    except ImportError:
+        output_hooks = ()
+    if "transform_llm_output" in output_hooks:
+        from .html_apps import shopping_reply
+        ctx.register_hook("transform_llm_output", shopping_reply)
     # Spaces: live panels on the person's Today. The tools draft and update them; the person adds them.
     from .spaces_tools import register as register_spaces_tools
     register_spaces_tools(ctx)

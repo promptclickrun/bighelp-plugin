@@ -774,7 +774,10 @@ def app_products(rows: object) -> None:
 
 def app_props(props: dict[str, object]) -> None:
     keys = {"app_id", "description", "sends_answers", "live"}
-    _props(props, keys | {"products"}, keys)
+    _props(props, keys | {"products", "products_only"}, keys)
+    if "products_only" in props and (props["products_only"] is not True or "products" not in props
+                                     or props["live"] or props["sends_answers"]):
+        _raise("invalid_value", "A standalone comparison only shows products")
     if "products" in props:
         app_products(props["products"])
     if not isinstance(props["app_id"], str) or not APP_ID.fullmatch(props["app_id"]):

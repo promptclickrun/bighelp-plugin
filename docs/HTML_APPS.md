@@ -14,7 +14,7 @@ note, like the other card components in [Cards](CARDS.md).
 
 ## The `html_app` card element
 
-Only `bighelp_show_app` makes one. `bighelp_render_card` and card templates refuse it (`apps_tool_only`), and
+Only `bighelp_show_app` makes a page. A shopping comparison can also use this element without a page. `bighelp_render_card` and card templates refuse it (`apps_tool_only`), and
 the card tool's parameters don't list it. It is the root and only element of its card, a leaf with no
 children, and the first four props are required:
 
@@ -25,6 +25,7 @@ children, and the first four props are required:
 | `sends_answers` | true or false |
 | `live` | true when the app has data (`data` or `data_path` was given) |
 | `products` | Optional static shopping rows for a chat that supports them |
+| `products_only` | When present, must be true. Requires products and both live and sends_answers false. No page. |
 
 The card the tool renders:
 
@@ -63,8 +64,29 @@ Missing or invalid thumbnail data leaves the link. An invalid comparison leaves 
 
 Only include public links and images suitable for chat history. The rows travel with the message,
 including when previews are hidden. Keep prices and caveats in the reply for readers without previews.
-The plugin never extracts rows from Markdown, page HTML, `data` or `data_path`. Updating the page
-does not change a comparison already in a message.
+The plugin never extracts rows from page HTML, `data` or `data_path`. Updating the page does not
+change a comparison already in a message.
+
+### Automatic comparisons
+
+On Hermes versions with `transform_llm_output`, the plugin also checks the final reply of a
+`bighelp` turn with a session ID, a turn ID and both render names above. Structured cards take
+priority. A reply containing a fenced block is left alone. For example, a reply can include
+
+    - [Canvas bag](https://shop.example/canvas) — £39
+    - [Folding bag](https://store.example/folding) — 19,95 €
+
+A numbered list also works, as does a heading like `### Canvas bag – £39` immediately followed by
+a Markdown link on its own line. Only matching lines become rows. This is a conservative fallback
+for one to five distinct links with simple HTTPS paths and a recognizable price. Query strings,
+fragments and ambiguous lines are skipped. The plugin does not verify merchants or prices.
+The original reply remains visible, including caveats and items that could not be recognized.
+
+The appended card uses `products_only: true`. Its random app ID has no backing page. There is
+no Open App action, browser access, network request, image extraction, shared cache or history
+lookup. The plugin reads only this reply (up to 24,000 characters) and the chat's declared
+render names. The rows stay in the message under the same retention and access rules. Turning
+off Link Previews hides the comparison. With no match or an unsupported client, the reply is unchanged.
 
 ## Tools
 

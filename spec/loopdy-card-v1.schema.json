@@ -605,6 +605,7 @@
         },
         "sends_answers": { "type": "boolean" },
         "live": { "type": "boolean" },
+        "products_only": { "const": true },
         "products": {
           "type": "array", "minItems": 1, "maxItems": 5,
           "items": {
@@ -623,6 +624,12 @@
         }
       },
       "required": ["app_id", "description", "sends_answers", "live"],
+      "dependentSchemas": {
+        "products_only": {
+          "required": ["products"],
+          "properties": { "live": { "const": false }, "sends_answers": { "const": false } }
+        }
+      },
       "additionalProperties": false
     },
     "draftText": {
