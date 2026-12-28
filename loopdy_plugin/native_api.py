@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import ExitStack, asynccontextmanager
+import base64
 import json
 import logging
 import re
@@ -617,7 +618,8 @@ class _Speaking(_Body):
     # The card components this chat's app draws (native-card-objects-v1). An older
     # app sends none, which means the basic components only; names this plugin
     # doesn't know yet are ignored.
-    renders: list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")]] | None = Field(default=None, max_length=8)
+    # ``card_objects.MAX_RENDERS``. The app sends more than eight only to a plugin with browser previews.
+    renders: list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")]] | None = Field(default=None, max_length=16)
 
 
 def _speaking(agent_id: str, body: _Speaking) -> dict:
@@ -1701,6 +1703,52 @@ async def html_apps_route(operation: str, request: Request) -> Response:
     maximum = MAX_GET_RESPONSE_BYTES if operation == "get" else MAX_DATA_RESPONSE_BYTES
     # The data keeps its keys in the order the agent wrote them.
     return _response(value, owner, request_id, maximum=maximum, sort_keys=False)
+
+
+# MARK: Browser previews (docs/BROWSER_PREVIEWS.md)
+
+
+class _BrowserLive(_Body):
+    # The chat, and a browser tool call the app saw start in its running turn: never just the agent.
+    sessionId: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+    toolCallId: str = Field(min_length=1, max_length=512)
+    knownFrameId: str | None = Field(default=None, pattern=r"^[0-9a-f]{16}$")
+
+
+class _BrowserPicture(_Body):
+    resultId: str = Field(pattern=r"^r_[0-9a-f]{32}$")
+
+
+_BROWSER_PREVIEWS = {"live": _BrowserLive, "picture": _BrowserPicture}
+
+
+def _browser_previews(operation: str, body: BaseModel) -> dict:
+    from . import browser_previews, html_apps
+    try:
+        store = browser_previews.store_for_home(html_apps.profile_home(body.agentId))
+        if operation == "live":
+            return store.live(body.sessionId, body.toolCallId, body.knownFrameId)
+        picture = base64.b64encode(store.picture(body.resultId)).decode("ascii")
+        return {"resultId": body.resultId, "jpeg": picture}
+    except html_apps.AppError as error:
+        raise NativeAPIError(error.status, error.code, error.message) from None
+
+
+@router.post("/browser-previews/{operation}")
+async def browser_previews_route(operation: str, request: Request) -> Response:
+    """What an agent's browser shows: live for one turn of one chat, and a saved result's picture by its ID."""
+    from .browser_previews import CAPABILITY, MAX_RESPONSE_BYTES
+    if operation not in _BROWSER_PREVIEWS:
+        raise NativeAPIError(404, "operation_not_found", "The operation is not supported.")
+    owner = native_context(request)
+    request_id = _precondition(request, owner)
+    if CAPABILITY not in owner.features:
+        raise NativeAPIError(503, "previews_unavailable", "Browser previews aren't available on this host.")
+    body = await _body(request, _BROWSER_PREVIEWS[operation])
+    value = await run_in_threadpool(_browser_previews, operation, body)
+    if native_context(request) != owner:
+        raise NativeAPIError(412, "context_changed", "The native context changed; refresh before retrying.")
+    return _response(value, owner, request_id, maximum=MAX_RESPONSE_BYTES)
 
 
 # MARK: Spaces (docs/SPACES.md)

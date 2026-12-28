@@ -23,11 +23,12 @@ LEGACY_FEATURE_LIMIT = 64
 # Features added after the list reached LEGACY_FEATURE_LIMIT. They go last, so they're the ones an older
 # app doesn't get, and it doesn't know them anyway. Add each new feature here.
 LATE_FEATURES = ("native-device-permission-request-v1", "native-marketplace-v1", "native-core-files-v1",
-                 "native-core-files-chat-v1", "native-app-state-v1", "native-html-apps-v1",
+                 "native-core-files-chat-v1", "native-app-state-v1", "native-html-apps-v1", "native-html-products-v1",
                  "native-agents-background-v1", "native-agents-today-v1",
                  "native-agents-today-detail-v1", "native-computer-screen-v1",
                  "native-uploads-small-pieces-v1", "native-agent-deliveries-v1", "native-chat-live-v1",
-                 "native-spaces-v1", "native-voice-history-v1", "native-goal-categories-v1")
+                 "native-spaces-v1", "native-voice-history-v1", "native-goal-categories-v1",
+                 "native-browser-previews-v1")
 FULL_FEATURES_HEADER = "x-bighelp-features"
 PROFILE_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}\Z")
 _startup_advertisement_logged = False
@@ -550,11 +551,19 @@ def _native_features(
     else:
         skip(app_state_capability, "app state needs a POSIX host and Hermes' home helpers.")
     # A chat says it draws apps in its people/speaking note too (renders: html_app).
-    from .html_apps import CAPABILITY as html_apps_capability, available as html_apps_available
+    from .html_apps import (
+        CAPABILITY as html_apps_capability, PRODUCTS_CAPABILITY, available as html_apps_available,
+    )
     if html_apps_available():
-        features.append(html_apps_capability)
+        features.extend((html_apps_capability, PRODUCTS_CAPABILITY))
     else:
         skip(html_apps_capability, "public profile helpers are unimportable.")
+        skip(PRODUCTS_CAPABILITY, "public profile helpers are unimportable.")
+    from .browser_previews import CAPABILITY as browser_previews_capability, available as browser_previews_available
+    if browser_previews_available():
+        features.append(browser_previews_capability)
+    else:
+        skip(browser_previews_capability, "public profile helpers are unimportable.")
     # Background work rides the agents' activity read (a count on each row) and a read of its own (Today).
     from .agents_background import CAPABILITY as background_capability, available as background_available
     from .agents_today import (
