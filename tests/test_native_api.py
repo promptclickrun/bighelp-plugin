@@ -243,7 +243,7 @@ class NativeAPITests(unittest.TestCase):
         if app_state_available():
             expected.append("native-app-state-v1")
         if people_available():
-            expected.extend(("native-html-apps-v1", "native-html-products-v1"))
+            expected.extend(("native-html-apps-v1", "native-html-products-v1", "native-browser-previews-v1"))
         from loopdy_plugin.agents_background import available as background_available
         if background_available():
             expected.extend(("native-agents-background-v1", "native-agents-today-v1", "native-agents-today-detail-v1"))
@@ -741,7 +741,7 @@ class NativeAPITests(unittest.TestCase):
         self.assertEqual(future.json()["renders"], ["place"])
         self.assertEqual(speaking(renders=[]).status_code, 200)
         self.assertEqual(store.renders(chat), frozenset())
-        for bad in ([f"name{number}" for number in range(9)], ["Place"], ["x" * 40], [1], "place", [None]):
+        for bad in ([f"name{number}" for number in range(17)], ["Place"], ["x" * 40], [1], "place", [None]):
             with self.subTest(bad=bad):
                 self.assertEqual(speaking(renders=bad).status_code, 422)
 

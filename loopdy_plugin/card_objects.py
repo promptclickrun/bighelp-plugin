@@ -19,7 +19,7 @@ logger = logging.getLogger("hermes.plugins.bighelp")
 
 CAPABILITY = "native-card-objects-v1"
 # The most names one note may list, and the chats a host remembers per agent.
-MAX_RENDERS = 8
+MAX_RENDERS = 16
 MAX_SESSIONS = 2_048
 
 REFUSAL_CODE = "card_objects_unavailable"
@@ -41,7 +41,8 @@ Renders = Callable[[str], Iterable[str]]
 # What a chat's app may say it draws: the object components, the photo drafts (image_drafts.py),
 # HTML apps (html_apps.py) and space drafts (spaces.py).
 APP_PRODUCTS = "html_app_products"  # Optional element metadata, never a separate element.
-DECLARABLE = OBJECT_TYPES | DRAFT_TYPES | APP_TYPES | SPACE_TYPES | {APP_PRODUCTS}
+BROWSER_RESULT = "browser_result"  # Beside a text element's props (browser_previews.py), never an element.
+DECLARABLE = OBJECT_TYPES | DRAFT_TYPES | APP_TYPES | SPACE_TYPES | {APP_PRODUCTS, BROWSER_RESULT}
 
 
 def known(names: Iterable[Any]) -> frozenset[str]:

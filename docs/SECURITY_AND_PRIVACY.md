@@ -56,6 +56,12 @@ Off until you enable each one for a host. They work only while bighelp is open o
 where any tool result goes: your host, your AI provider and the chat history. See
 [iPhone tools](IPHONE_DEVICE_TOOLS.md).
 
+## Browser previews
+
+The app can ask for a small picture of the page a chat's own browser tool drives, while that turn runs. It is
+read-only, and gone when the turn ends. Sign-in, payment, account and non-public pages stay text. A page the agent
+saves keeps its picture on this computer. See [Browser previews](BROWSER_PREVIEWS.md).
+
 ## Logging
 
 The plugin's log messages are short, fixed warnings (for example, why a feature isn't available). They are

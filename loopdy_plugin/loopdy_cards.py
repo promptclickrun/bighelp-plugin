@@ -255,6 +255,8 @@ def validate_card_input(
     _validate_tree(root, elements)
     if len(elements) != 1 and any("products" in element for element in elements.values()):
         _raise("invalid_children", "A product comparison must stand alone")
+    if len(elements) != 1 and any("browser_result" in element for element in elements.values()):
+        _raise("invalid_children", "A browser result must stand alone")
     drafts = [element_id for element_id, element in elements.items() if element["type"] in DRAFT_TYPES]
     if drafts and (len(elements) != 1 or drafts != [root]):
         _raise("invalid_children", "A draft is the only element in its card")
@@ -411,7 +413,7 @@ def _element(
 ) -> None:
     _object(
         value,
-        {"type", "props", "children", "background", "products"},
+        {"type", "props", "children", "background", "products", "browser_result"},
         {"type", "props", "children"},
     )
     element_type = value["type"]
@@ -451,6 +453,12 @@ def _element(
             if (element_id != "comparison" or not all("price" in row for row in rows)
                     or props != {"value": {"literal": "\n".join(f"{row['title']} — {row['price']}" for row in rows)}}):
                 _raise("invalid_value", "The comparison must match its text fallback")
+    if "browser_result" in value:
+        if not allow_apps or element_type != "text" or element_id != "browser_result" or "products" in value:
+            _raise("apps_tool_only", "Browser results come only from bighelp_show_browser_result")
+        browser_result(value["browser_result"])
+        if props != {"value": {"literal": browser_result_fallback(value["browser_result"])}}:
+            _raise("invalid_value", "The browser result must match its text fallback")
     if "background" in props:
         _raise(
             "invalid_background",
@@ -788,6 +796,66 @@ def app_products(rows: object) -> None:
             _raise("invalid_value", "A previous price needs a current price")
         if "thumbnail_jpeg" in row and not product_thumbnail(row["thumbnail_jpeg"]):
             _raise("invalid_value", "Invalid JPEG thumbnail")
+
+
+def public_link(value: object) -> str | None:
+    """A public https page's address without its fragment, or nothing."""
+    if not isinstance(value, str):
+        return None
+    link = value.split("#", 1)[0]
+    try:
+        _public_https_url(link)
+    except BighelpCardError:
+        return None
+    if not link.startswith("https://") or re.search(r"[^A-Za-z0-9._~:/?@!$&'()*+,;=%\[\]-]|%(?![0-9A-Fa-f]{2})", link):
+        return None
+    return link
+
+
+def browser_result_fallback(result: dict) -> str:
+    """What an app that doesn't draw browser results shows: the same facts as plain lines."""
+    lines = [result["title"], result["host"], result.get("summary", "")]
+    lines += [" — ".join(filter(None, (item["title"], item.get("detail")))) for item in result.get("items", ())]
+    return "\n".join(line for line in lines if line)
+
+
+def browser_result(value: object) -> None:
+    """One saved page (docs/BROWSER_PREVIEWS.md). Its picture stays on the host, under ``result_id``."""
+    _object(value, {"result_id", "title", "host", "url", "summary", "saved_at", "picture", "items"},
+            {"result_id", "title", "host", "saved_at", "picture"})
+
+    def text(holder: dict, key: str, maximum: int, *, empty: bool = False) -> None:
+        line = holder[key]
+        if (not isinstance(line, str) or len(line) > maximum or not (empty or line.strip())
+                or any(unicodedata.category(c) in ("Cc", "Cf", "Cs") for c in line)):
+            _raise("invalid_value", f"{key} must be short plain text")
+
+    if not isinstance(value["result_id"], str) or not re.fullmatch(r"r_[0-9a-f]{32}", value["result_id"]):
+        _raise("invalid_value", "result_id must be r_ and 32 lowercase hex characters")
+    if not isinstance(value["saved_at"], str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value["saved_at"]):
+        _raise("invalid_value", "saved_at must be a UTC time")
+    if not isinstance(value["picture"], bool):
+        _raise("invalid_value", "picture must be true or false")
+    text(value, "title", 120)
+    text(value, "host", 253, empty=True)
+    if "summary" in value:
+        text(value, "summary", 280)
+    if "url" in value and public_link(value["url"]) != value["url"]:
+        _raise("invalid_url", "Use a public HTTPS page")
+    if "items" not in value:
+        return
+    items = value["items"]
+    if not isinstance(items, list) or not 1 <= len(items) <= 5:
+        _raise("invalid_value", "Give one to five results")
+    for item in items:
+        _object(item, {"title", "url", "detail"}, {"title", "url"})
+        text(item, "title", 160)
+        if "detail" in item:
+            text(item, "detail", 120)
+        if public_link(item["url"]) != item["url"]:
+            _raise("invalid_url", "Use a public HTTPS page")
+    if len({item["url"] for item in items}) != len(items):
+        _raise("invalid_url", "Use a different page for each result")
 
 
 def app_props(props: dict[str, object]) -> None:
