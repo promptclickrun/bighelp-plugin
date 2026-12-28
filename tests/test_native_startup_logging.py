@@ -54,6 +54,7 @@ PROCESS_FEATURES = (
     "native-app-state-v1",
     "native-html-apps-v1",
     "native-html-products-v1",
+    "native-browser-previews-v1",
     "native-agents-background-v1",
     "native-agents-today-v1",
     "native-agents-today-detail-v1",
