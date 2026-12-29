@@ -169,7 +169,7 @@ class TeamTests(unittest.TestCase):
         team_patch = patch.object(team, "team", return_value=self.team)
         team_patch.start()
         self.addCleanup(team_patch.stop)
-        reworded = lambda agent_id, agents: team_brief(agent_id, agents).replace("## Your team", "## Your team (v2)")
+        reworded = lambda *args: team_brief(*args).replace("## Your team", "## Your team (v2)")
         team_brief = team.brief
         with patch.object(team, "brief", side_effect=reworded):
             self.clock[0] += team.REFRESH_SECONDS + 1
@@ -184,7 +184,7 @@ class TeamTests(unittest.TestCase):
         due bighelp turn after the update rewrites every agent's hint, and a chat that started with the old
         brief gets the new one as a note."""
         current_brief = team.brief
-        old_brief = lambda agent_id, agents: current_brief(agent_id, agents).replace(
+        old_brief = lambda *args: current_brief(*args).replace(
             "env -uHERMES_SESSION_SOURCE hermes -p", "hermes -p")
         with patch.object(team, "brief", side_effect=old_brief):
             self.team.set_enabled(True)
@@ -461,7 +461,7 @@ class TeamRouteTests(unittest.TestCase):
         result = self.call({"agentId": "default"})
         self.assertEqual(result.status_code, 200, result.text)
         self.assertEqual(result.headers["cache-control"], "no-store")
-        self.assertEqual(result.json(), {"enabled": False, "reached": [], "failed": [], "agents": [
+        self.assertEqual(result.json(), {"enabled": False, "reached": [], "failed": [], "peers": [], "agents": [
             {"id": "default", "name": "Juno", "role": "Chief of staff"},
             {"id": "nova", "name": "Nova", "role": "Calendar and email"}]})
         self.assertEqual(self.call({"agentId": "default", "enabled": True}).json()["reached"], ["default", "nova"])

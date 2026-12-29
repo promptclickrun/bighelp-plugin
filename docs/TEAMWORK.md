@@ -43,11 +43,15 @@ Hermes gateway running `api_server`). When it is, the brief names those computer
 an agent can hand work across machines exactly as it does on its own:
 
 - the target is `"<peer>/<agent>"`, or `"<peer>"` alone for that computer's main agent, with the
-  same `message_agent` tool; from a bighelp chat, where that tool isn't available, the terminal
-  path is `hermes peer dm <peer>/<agent> "Message from <you>: <message>"`.
+  same `message_agent` tool. Without it, the terminal path is
+  `hermes -p default peer dm <peer>/<agent> "Message from <Name> (@<id>): <message>"`. Links and
+  their keys are saved on the default agent, and `hermes peer` reads the active agent's own config,
+  so without `-p default` every other agent's terminal answers `No peer named …`.
+- an agent with no teammates on its own computer gets a brief too, naming only the other computers.
+  A computer with no peers gets the same brief as before.
 - the agents a peer serves come from its `bot_peers` entry: an optional `agents:` list of profile
-  ids (`hermes peer add` does not write it, so add the list to `config.yaml` yourself). Entries
-  without a list still count — the brief says `its main agent`.
+  ids (`hermes peer add` does not write it, and it drops the list when you add the same peer again,
+  so add the list to `config.yaml` yourself). Entries without a list still count — the brief says `its main agent`.
 - a peer added, removed or re-listed changes every agent's brief on the next refresh (the peers
   are part of the signature the plugin compares).
 - nothing is sent anywhere by reading this: the plugin only reads `config.yaml`.
