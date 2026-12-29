@@ -32,6 +32,9 @@ from .yaml_compat import profile_name, safe_load
 CAPABILITY = "native-team-v1"
 PLATFORM = "bighelp"
 MAX_AGENTS = 16
+MAX_PEERS = 8
+MAX_PEER_AGENTS = 32
+MAX_CONFIG_BYTES = 1_048_576
 MAX_NAME = 60
 MAX_ROLE = 110
 # Agents come and go rarely; a turn checks the roster at most this often.
@@ -108,11 +111,75 @@ def roster(hermes: Any | None = None) -> list[dict[str, str]]:
     return agents[:MAX_AGENTS]
 
 
-def brief(agent_id: str, agents: list[dict[str, str]]) -> str:
+def _hermes_root() -> Path:
+    """The Hermes root, not a profile's home: peers are registered once per computer."""
+    try:
+        from hermes_constants import get_default_hermes_root
+        return Path(get_default_hermes_root())
+    except ImportError:
+        from hermes_constants import get_hermes_home
+        return Path(get_hermes_home())
+
+
+def _root_config(root: Path) -> Any:
+    path = root / "config.yaml"
+    try:
+        from hermes_cli.config_backend import read_config_doc_readonly
+    except ImportError:  # Hermes 0.21 has no config backend: its config is always this file
+        return safe_load(path.read_text(encoding="utf-8")) if path.stat().st_size <= MAX_CONFIG_BYTES else None
+    return read_config_doc_readonly(path)
+
+
+def _peer_agents(value: Any) -> list[str]:
+    """The agent IDs in a peer's hand-written `agents:`. Anything else there is skipped, never a failed read."""
+    ids: list[str] = []
+    for item in [value] if isinstance(value, str) else value if isinstance(value, list) else []:
+        agent_id = item.strip().lower() if isinstance(item, str) else ""
+        if PROFILE_ID.fullmatch(agent_id) and agent_id not in ids:
+            ids.append(agent_id)
+    return ids[:MAX_PEER_AGENTS]
+
+
+def peers(root: Path | None = None) -> list[dict[str, Any]]:
+    """Agents on other computers this one can message (Hermes `peer` gateways).
+
+    Read from the Hermes root's `config.yaml`, where `hermes peer add` writes `bot_peers`.
+    An entry may name the agents it serves (`agents: [eva, sage]`), because a peer's own
+    roster can't be read from here without its key. Never raises.
+    """
+    try:
+        doc = _root_config(root or _hermes_root())
+        entries = doc.get("bot_peers") if isinstance(doc, dict) else None
+        # The name exactly as saved: Hermes looks it up as written.
+        found = [{"name": name, "note": _clean(entry.get("note"), MAX_ROLE), "agents": _peer_agents(entry.get("agents"))}
+                 for name, entry in (entries.items() if isinstance(entries, dict) else [])
+                 if isinstance(name, str) and PROFILE_ID.fullmatch(name)
+                 and isinstance(entry, dict) and str(entry.get("url") or "").strip()]
+    except Exception as error:  # a computer with no peers must still get a brief
+        logger.debug("bighelp teamwork peers skipped: %s", type(error).__name__)
+        return []
+    return sorted(found, key=lambda peer: peer["name"])[:MAX_PEERS]
+
+
+def _peer_lines(peers_list: list[dict[str, Any]]) -> list[str]:
+    """The other-computer part of a brief, one line per peer."""
+    if not peers_list:
+        return []
+    lines = ["Teammates on OTHER computers, listed as computer: agents."]
+    for peer in peers_list:
+        who = ", ".join(peer["agents"]) if peer["agents"] else "its main agent"
+        note = f" — {peer['note']}" if peer["note"] else ""
+        lines.append(f"- {peer['name']}{note}: {who}")
+    return lines
+
+
+def brief(agent_id: str, agents: list[dict[str, str]],
+          peers_list: list[dict[str, Any]] | None = None) -> str:
     """What one agent is told about its team and how to work with it."""
     me = next((agent for agent in agents if agent["id"] == agent_id), None)
     teammates = [agent for agent in agents if agent["id"] != agent_id]
-    if me is None or not teammates:
+    peers_list = peers_list or []
+    if me is None or (not teammates and not peers_list):
         return ""
     lines = []
     for agent in teammates:
@@ -122,11 +189,28 @@ def brief(agent_id: str, agents: list[dict[str, str]]) -> str:
     # A bighelp chat's terminal has HERMES_SESSION_SOURCE=bighelp, which the teammate's run would keep and Hermes'
     # gateway refuses (invalid_params). No space after -u: the app's agent-talk parser skips `env` and its
     # options, but a bare NAME would stop it before `hermes`.
+    ask_here = [
+        "- To ask a teammate, use the message_agent tool. It reaches their Bot Chat even while it's open in "
+        "bighelp, and their reply arrives later as a message. Without message_agent, run in the terminal (it "
+        f'can take a few minutes): env -uHERMES_SESSION_SOURCE hermes -p <id> chat -Q -q "Message from {who}: '
+        '<message>". Escape double '
+        "quotes. Their reply is the output.",
+    ] if teammates else []
+    # `-p default`: `hermes peer` reads the links and their keys from the active agent's own config, and they're
+    # saved on the default agent. Without it every other agent gets "No peer named ...".
+    ask_there = [
+        '- To ask a teammate on another computer, use message_agent with target "<computer>/<agent>", or '
+        '"<computer>" alone for its main agent. Without message_agent, run in the terminal (it can take a few '
+        f'minutes): hermes -p default peer dm <computer>/<agent> "Message from {who}: <message>". Escape double '
+        "quotes. Their reply is the output.",
+    ] if peers_list else []
+    where = "these agents on this computer" if teammates else "these agents on other computers"
     return "\n".join([
         "## Your team",
-        f"You're {who}. You don't work alone: these agents on this computer are your teammates. Each has its "
+        f"You're {who}. You don't work alone: {where} are your teammates. Each has its "
         "own role, tools, accounts and memory.",
         *lines,
+        *_peer_lines(peers_list),
         "",
         "The person turned on Teamwork in bighelp, so they expect you to bring teammates in on your own:",
         "- Before you start on a request, check this list. When a teammate's role covers the request or part of "
@@ -136,11 +220,8 @@ def brief(agent_id: str, agents: list[dict[str, str]]) -> str:
         "answer with what each found and who helped.",
         "- Do it yourself when it's quick, when it's conversation, when no teammate fits better, or when the "
         "person asks for you.",
-        "- To ask a teammate, use the message_agent tool. It reaches their Bot Chat even while it's open in "
-        "bighelp, and their reply arrives later as a message. Without message_agent, run in the terminal (it "
-        f'can take a few minutes): env -uHERMES_SESSION_SOURCE hermes -p <id> chat -Q -q "Message from {who}: '
-        '<message>". Escape double '
-        "quotes. Their reply is the output.",
+        *ask_here,
+        *ask_there,
         "- You still own the person's final answer: a queued message isn't an answer. When the teammate's reply "
         "arrives, continue the request and give the person the combined result.",
         "- Brief them like a coworker: the goal, the facts they need and what to send back. Share only what the "
@@ -251,11 +332,13 @@ def _write_hint(hermes: Any, profile: str, previous: str, new: str) -> None:
         hermes.save_config(config)
 
 
-def _signature(agents: list[dict[str, str]]) -> str:
+def _signature(agents: list[dict[str, str]], peers_list: list[dict[str, Any]]) -> str:
     # The words too, not just the roster: a plugin update that rewords the brief must reach agents on the
-    # next due turn, not wait for someone to open Teamwork in the app.
-    briefs = [brief(agent["id"], agents) for agent in agents]
-    return hashlib.sha256(json.dumps([BLOCK_FORMAT, agents, briefs], sort_keys=True).encode("utf-8")).hexdigest()
+    # next due turn, not wait for someone to open Teamwork in the app. Other computers join it: a peer
+    # added or removed changes what every agent is told.
+    briefs = [brief(agent["id"], agents, peers_list) for agent in agents]
+    return hashlib.sha256(json.dumps([BLOCK_FORMAT, agents, peers_list, briefs],
+                                     sort_keys=True).encode("utf-8")).hexdigest()
 
 
 class Team:
@@ -278,8 +361,9 @@ class Team:
             if enabled is not None:
                 state["enabled"] = enabled
             agents = roster(hermes)
-            signature = _signature(agents)
-            failed = self._apply(hermes, state, agents)
+            peers_list = peers()
+            signature = _signature(agents, peers_list)
+            failed = self._apply(hermes, state, agents, peers_list)
             state["signature"] = signature if not failed else ""
             self.store.write(state)
             self._checked_at = self._monotonic()
@@ -288,6 +372,8 @@ class Team:
             "agents": [{"id": agent["id"], "name": agent["name"], "role": agent["role"]} for agent in agents],
             "reached": sorted(state["written"]) if state["enabled"] else [],
             "failed": failed,
+            # Other computers this one can message (Hermes `hermes peer`). Empty on a computer with none.
+            "peers": peers_list,
         }
 
     def refresh_if_due(self) -> None:
@@ -304,16 +390,18 @@ class Team:
                 return
             hermes = self._hermes()
             agents = roster(hermes)
-            signature = _signature(agents)
+            peers_list = peers()
+            signature = _signature(agents, peers_list)
             if signature == state["signature"] and set(state["written"]) == {agent["id"] for agent in agents}:
                 return
-            failed = self._apply(hermes, state, agents)
+            failed = self._apply(hermes, state, agents, peers_list)
             state["signature"] = signature if not failed else ""
             self.store.write(state)
         finally:
             self._lock.release()
 
-    def _apply(self, hermes: Any, state: dict, agents: list[dict[str, str]]) -> list[str]:
+    def _apply(self, hermes: Any, state: dict, agents: list[dict[str, str]],
+               peers_list: list[dict[str, Any]]) -> list[str]:
         written: dict[str, str] = state["written"]
         failed: list[str] = []
         current = {agent["id"] for agent in agents}
@@ -323,7 +411,7 @@ class Team:
                 written.pop(profile)
         for agent in agents:
             profile = agent["id"]
-            new = _marked(brief(profile, agents)) if state["enabled"] else ""
+            new = _marked(brief(profile, agents, peers_list)) if state["enabled"] else ""
             previous = written.get(profile, "")
             # No skip when `new == previous`: the remembered words don't prove the config holds only them (a
             # deleted agent cloned anew under the same id). Saving is a no-op when nothing changes.
