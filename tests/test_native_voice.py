@@ -409,7 +409,10 @@ class NativeVoiceProviderFailureTests(unittest.IsolatedAsyncioTestCase):
             provider = Failing(**kwargs)
             self.providers.append(provider)
             return provider
-        self.hub = NativeVoiceHub(provider_factory=factory, lease_seconds=30, setup_seconds=0.05)
+        # Do not race cold profile and history reads against a fake provider's refusal.
+        self.hub = NativeVoiceHub(provider_factory=factory, lease_seconds=30,
+                                  brief=lambda profile, **kwargs: "Test call",
+                                  history=lambda profile, session: Snapshot())
         self.owner = NativeContext("fixture", "alice", None, "default", ("native-voice-v1",), "runtime")
         self.fields = {"agentId": "default", "sessionId": "stored", "voiceId": "voice_fixture",
                        "provider": "codex_subscription", "voice": "cove", "sdp": SDP}
@@ -428,10 +431,12 @@ class NativeVoiceProviderFailureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("code=rate_limited stage=create http_status=429", logs.output[0])
 
     async def test_setup_timeout_is_named(self):
+        self.hub.setup_seconds = 0.05
         self.failure = "hang"
         with self.assertRaises(NativeAPIError) as caught:
             await self.hub.offer(self.owner, self.fields)
         self.assertEqual(caught.exception.code, "voice_provider_setup_timeout")
+        self.assertEqual(self.providers[0].creates, 1)
         self.assertTrue(self.providers[0].closed)
 
     async def test_invalid_offer_is_rejected_before_any_allocation(self):
