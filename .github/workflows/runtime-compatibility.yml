@@ -1,11 +1,9 @@
 name: Hermes runtime compatibility
 on:
   pull_request:
-    paths:
-      - plugin.yaml
-      - loopdy_plugin/**
-      - tests/**
-      - .github/workflows/runtime-compatibility.yml
+    # Unknown inputs need all compatibility contracts.
+    paths-ignore:
+      - "docs/**/*.md"
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,6 +11,9 @@ jobs:
   supported-runtime:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      PIP_CACHE_DIR: ${{ github.workspace }}/pip-downloads
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
     defaults:
       run:
         working-directory: plugin
@@ -29,29 +30,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: plugin
+          fetch-depth: 2
       - uses: actions/checkout@v4
         with:
           repository: NousResearch/hermes-agent
           ref: ${{ matrix.revision }}
           path: hermes-runtime
       - uses: actions/setup-python@v5
+        id: python
         with:
           python-version: '3.12'
-      - run: python -m pip install -e ../hermes-runtime
+      - name: Restore pinned runtime downloads
+        uses: actions/cache/restore@v6
+        id: downloads
+        with:
+          path: pip-downloads
+          key: hermes-pip-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ matrix.revision }}-${{ hashFiles('hermes-runtime/pyproject.toml', 'hermes-runtime/uv.lock', 'plugin/tests/requirements.txt', 'plugin/.github/workflows/runtime-compatibility.yml') }}
+      - name: Install the pinned Hermes runtime
+        run: python -m pip install -e ../hermes-runtime
       - run: python -m pip install -r tests/requirements.txt
       - name: Validate actual registration and packaged installation
         env:
           PYTHONPATH: ${{ github.workspace }}/hermes-runtime:${{ github.workspace }}/plugin:${{ github.workspace }}/plugin/tests
           HERMES_HOME: ${{ runner.temp }}/loopdy-compat-home
           BIGHELP_TELEMETRY: '0'
+          HERMES_DISABLE_LAZY_INSTALLS: '1'
         run: |
-          python -m unittest discover -s tests -p test_runtime_compatibility.py -v
-          python -m unittest discover -s tests -p test_plugin_update_installation.py -v
-          python -m unittest discover -s tests -p test_room_activity.py -v
-          python -m unittest discover -s tests -p test_native_voice.py -v
-          python -m unittest discover -s tests -p test_native_api.py -v
-          python -m unittest discover -s tests -p test_host_restart.py -v
-          python -m unittest discover -s tests -p test_provider_sign_in.py -v
-          python -m unittest discover -s tests -p test_adapter.py -v
-          python -m unittest discover -s tests -p test_registration.py -v
-          python -m unittest discover -s tests -p test_host_telemetry.py -v
+          echo "pip cache hit: ${{ steps.downloads.outputs.cache-hit == 'true' }}" >> "$GITHUB_STEP_SUMMARY"
+          args=()
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then args+=(--base HEAD^1 --shadow); fi
+          python scripts/runtime_plan.py "${args[@]}"
+      - name: Save downloads only after full validation on main
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: pip-downloads
+          key: ${{ steps.downloads.outputs.cache-primary-key }}

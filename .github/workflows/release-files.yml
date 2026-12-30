@@ -17,5 +17,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m unittest tests.test_publish_release -v
+      - run: python -m unittest tests.test_publish_release tests.test_runtime_plan -v
       - run: python scripts/publish_release.py --export "$RUNNER_TEMP/release" --source HEAD
