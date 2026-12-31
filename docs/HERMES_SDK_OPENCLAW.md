@@ -32,13 +32,13 @@ stays out of the Python worker.
 
 ## Evidence from Linux
 
-The full companion suites used Git archives of the [plugin candidate](https://github.com/promptclickrun/bighelp-plugin/commit/799cda7b9395a99bfcf166c26e62ff8c288a0bd1),
+The full companion suites ran in fresh homes using Git archives of the
+[plugin candidate](https://github.com/promptclickrun/bighelp-plugin/commit/799cda7b9395a99bfcf166c26e62ff8c288a0bd1),
 [app adapter](https://github.com/promptclickrun/bighelp/commit/311168fb1dacf4e170330d62dc31b50a04fc858b)
-and
-[3.59.0 release](https://github.com/promptclickrun/bighelp-plugin/tree/d6feff83969a669fd39f3bce7ec38fdc1163f828)
-with fresh test homes. The mixed runs used a disposable clone of [Hermes main](https://github.com/NousResearch/hermes-agent/tree/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf)
-and app revision `dd88b821f43262b464d44f586ab4d422d46a0f5a`. The adapter, manifests and
-Swift tool review list did not change between the two app revisions.
+and [3.59.0 release](https://github.com/promptclickrun/bighelp-plugin/tree/d6feff83969a669fd39f3bce7ec38fdc1163f828).
+The mixed runs used a disposable clone of [Hermes main](https://github.com/NousResearch/hermes-agent/tree/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf).
+The adapter, manifests and Swift tool review list were unchanged from app revision
+`dd88b821f43262b464d44f586ab4d422d46a0f5a` through `96720254f57ac040599d4ba48cff8d5f45f54d6b`.
 The app declares an [OpenClaw minimum of 2026.12.21](https://github.com/promptclickrun/bighelp/blob/dd88b821f43262b464d44f586ab4d422d46a0f5a/openclaw/package.json).
 These versions record the test inputs. They add no runtime version check.
 
@@ -49,23 +49,27 @@ advertised 42 to both. Each host refused the other's credential without echoing 
 
 | Check | Result |
 | --- | --- |
-| Candidate with Python 3.12.14 and no Hermes | All 17 Python tests and 52 Node tests passed, none skipped. Node 24.24.0 ran the complete app adapter suite with real workers, simulated Gateway events and stand-ins for provider and push delivery. |
+| Candidate with Python 3.12.14 and no Hermes | All 17 Python tests passed in 49.21 seconds. All 52 Node tests passed in 162.62 seconds. None were skipped. Node 24.24.0 ran the complete app adapter suite with real workers, simulated Gateway events and stand-ins for provider and push delivery. |
+| Released archive in a separate home | The same 17 Python tests passed in 66.11 seconds. All 52 Node tests passed in 142.11 seconds. None were skipped. |
+| Computer Screen header revisions [plugin 9e8da31](https://github.com/promptclickrun/bighelp-plugin/commit/9e8da31bd4425d1da38da3dfae0e3e232c0f61a2) and [app cc81ec34](https://github.com/promptclickrun/bighelp/commit/cc81ec3442e17cecb11d38eb969f8600903654b7) | In a fresh home without Hermes, 17 of 17 Python tests passed in 43.74 seconds and 52 of 52 Node tests passed in 99.83 seconds. None were skipped. The pipe test took 1.12 seconds. This run exercised the companion and did not open a screen connection. |
 | Released and candidate worker catalogs | All 43 reviewed names agreed with Swift and the Gateway. The catalog bytes matched in the dedicated worker and with Hermes installed under Python 3.14.10. |
 | Renderer and form calls | 25 results matched byte for byte through the app's `Registry.invoke` with a fixed clock, fixed form ID and a real temporary store. This includes 16 accepted and rejected v2 fixtures, four simple cards, checklist, selection, automation, a static card and a wrong-session refusal. |
 | [Official npm Gateways](https://www.npmjs.com/package/openclaw?activeTab=versions) 2026.12.21, 2026.12.22, 2026.12.23 and 2026.12.24 | The real Gateway loaded the adapter with a separate worker without Hermes. Each returned 42 features, rejected anonymous access, rejected stale ETags with 412, kept separate notification keys for two agents and refused unknown agents and an excluded file route. |
 | Simultaneous Hermes and OpenClaw | Both served native HTTP on separate loopback ports. Each rejected the other host's credential and ETag. Separate writes with identical person and device IDs read back the expected layout on each host before any client sync. Older app requests stayed within 64 feature names. |
 | Stock 2026.12.24 Gateway | Startup succeeded without the plugin and the native context returned 404. |
-| Explicit denial on 2026.12.24 | With Hermes available in the worker and `bighelp` in both `tools.alsoAllow` and `tools.deny`, the context published 41 features and reported `tools_not_allowed`. |
+| Explicit denial on 2026.12.24 | With Hermes available in the worker and `bighelp` in both `tools.alsoAllow` and `tools.deny`, the context published 41 features and reported `tools_not_allowed`. The Gateway returned 404 for direct operator calls to both `bighelp_render_summary` and `bighelp_board`. Both boards stayed empty. |
 | Operator chat on 2026.12.24 | The official CLI created a session using the app's key shape. The speaker route returned 200 for the owner and 404 for a different agent or session. `/tools/invoke` returned a native summary card and posted an idea visible only to its agent. No model turn ran. |
 
-The released archive passed all 17 Python tests and 51 of 52 Node tests. Under concurrent load,
-the 40 MiB pipe test exceeded its three-second limit on Node 24.22.3 and 24.24.0. It also
-failed on the untouched plugin main with Node 24.22.3. The candidate passed the unchanged
-test in 1.35 seconds in the full Node 24.24.0 run. This timing test uses a synthetic pipe worker.
+The 40 MiB pipe test uses a synthetic worker. Earlier concurrent runs of the released archive
+exceeded its three-second limit on Node 24.22.3 and 24.24.0. It also failed on the untouched
+plugin main with Node 24.22.3. The sequential full runs above passed the unchanged test on
+Node 24.24.0 in 1.96 seconds for the candidate and 2.41 seconds for the released archive.
 
-The operator and explicit denial rows are separate runs. A combined denial and operator run
-encountered HTTP 500 during teardown of concurrent startup checks. The denial row proves that the
-Gateway withheld the tools capability. Direct operator denial still needs a clean run.
+An early denial test returned HTTP 500 during teardown of concurrent startup checks. The
+isolated denial run above passed on the [later plugin revision](https://github.com/promptclickrun/bighelp-plugin/commit/9e8da31bd4425d1da38da3dfae0e3e232c0f61a2)
+with the same app adapter and Hermes installed in the worker. It repeated the catalog and
+card comparisons and created an empty operator chat before attempting both direct calls.
+The Computer Screen grant was the only production change between plugin revisions.
 
 The catalog SHA-256 was `af8d0d1b6ca5b2c25a7e32bef9136f2b6ff02465f9b5ea66c4b90c8102725863`.
 The 25 card results had SHA-256 `b719606bece0a19593d56ec273c64c9400c4e14bd66975264a8f029cb4307c8b`.
@@ -84,14 +88,18 @@ umask 077
 work="$(mktemp -d)"
 app_source="$(cd ../bighelp && pwd)"
 app="$work/app"
+header_app="$work/header-app"
 git -C "$app_source" rev-parse HEAD
 git rev-parse HEAD
 node --version
-mkdir -p "$work/candidate" "$work/released" "$app"
+mkdir -p "$work/candidate" "$work/released" "$work/header" "$app" "$header_app"
 git -C "$app_source" archive 311168fb1dacf4e170330d62dc31b50a04fc858b \
   openclaw openclaw.plugin.json Bighelp/DirectHermes/OpenClawPlugins.swift package.json | tar -xf - -C "$app"
+git -C "$app_source" archive cc81ec3442e17cecb11d38eb969f8600903654b7 \
+  openclaw openclaw.plugin.json Bighelp/DirectHermes/OpenClawPlugins.swift package.json | tar -xf - -C "$header_app"
 git archive 799cda7b9395a99bfcf166c26e62ff8c288a0bd1 | tar -xf - -C "$work/candidate"
-git fetch origin refs/tags/v3.59.0
+git archive 9e8da31bd4425d1da38da3dfae0e3e232c0f61a2 | tar -xf - -C "$work/header"
+git fetch --no-tags origin refs/tags/v3.59.0
 git archive d6feff83969a669fd39f3bce7ec38fdc1163f828 | tar -xf - -C "$work/released"
 uv venv --python 3.12 "$work/worker"
 export PYTHON="$work/worker/bin/python"
@@ -116,21 +124,22 @@ Run the complete companion suites against each library. Setting `BIGHELP_PLUGIN_
 matters because the Node suite otherwise skips cases requiring the real worker.
 
 ```bash
-for library in "$work/candidate" "$work/released"
-do
-  (
-    cd "$app/openclaw"
-    run="$(mktemp -d "$work/suite.XXXXXX")"
-    mkdir -p "$run/home" "$run/tmp" "$run/profile"
-    isolated=(env -i HOME="$run/home" TMPDIR="$run/tmp" HERMES_HOME="$run/profile"
-      USER=fixture_user LOGNAME=fixture_user LANG=C.UTF-8 PATH="$PATH" PYTHON="$PYTHON"
-      BIGHELP_PLUGIN_PATH="$library" BIGHELP_TELEMETRY=0 HERMES_DISABLE_LAZY_INSTALLS=1
-      HTTP_PROXY=http://127.0.0.1:1 HTTPS_PROXY=http://127.0.0.1:1
-      NO_PROXY=127.0.0.1,localhost npm_config_update_notifier=false)
-    "${isolated[@]}" PYTHONPATH="$library:$PWD/companion" "$PYTHON" -B -m unittest discover -s test -p '*_test.py' -v
-    "${isolated[@]}" npm test
-  )
-done
+run_companion_suites() (
+  library="$1"
+  cd "$2/openclaw"
+  run="$(mktemp -d "$work/suite.XXXXXX")"
+  mkdir -p "$run/home" "$run/tmp" "$run/profile"
+  isolated=(env -i HOME="$run/home" TMPDIR="$run/tmp" HERMES_HOME="$run/profile"
+    USER=fixture_user LOGNAME=fixture_user LANG=C.UTF-8 PATH="$PATH" PYTHON="$PYTHON"
+    BIGHELP_PLUGIN_PATH="$library" BIGHELP_TELEMETRY=0 HERMES_DISABLE_LAZY_INSTALLS=1
+    HTTP_PROXY=http://127.0.0.1:1 HTTPS_PROXY=http://127.0.0.1:1
+    NO_PROXY=127.0.0.1,localhost npm_config_update_notifier=false)
+  "${isolated[@]}" PYTHONPATH="$library:$PWD/companion" "$PYTHON" -B -m unittest discover -s test -p '*_test.py' -v
+  "${isolated[@]}" npm test
+)
+run_companion_suites "$work/candidate" "$app"
+run_companion_suites "$work/released" "$app"
+run_companion_suites "$work/header" "$header_app"
 ```
 
 [The host probe](../scripts/openclaw_probe.py) starts only disposable processes. It accepts
@@ -145,13 +154,13 @@ latest="$work/2026.12.24/node_modules/.bin/openclaw"
 "${probe[@]}" --python "$PYTHON" --hermes "$work/hermes" "${gateways[@]}"
 "${probe[@]}" --python "$PYTHON" --openclaw "$latest" --operator
 "${probe[@]}" --python "$work/hermes/.venv/bin/python" --with-hermes --openclaw "$latest" --stock --deny
-# This additional check is still open.
-"${probe[@]}" --python "$work/hermes/.venv/bin/python" --with-hermes --openclaw "$latest" --operator --deny
+"$PYTHON" scripts/openclaw_probe.py --app "$app" --plugin "$work/header" --baseline "$work/released" \
+  --python "$work/hermes/.venv/bin/python" --with-hermes --openclaw "$latest" --operator --deny
 ```
 
 ## Remaining app checks
 
-Linux had no Xcode, `xcrun`, Swift or iOS Simulator. On a Mac with Xcode, Swift 6 and an available
+Linux had no Xcode, `xcrun` or iOS Simulator. On a Mac with Xcode, Swift 6 and an available
 iOS 17 or later simulator, run the full app suite. Follow the [app's build guidance](https://github.com/promptclickrun/bighelp/blob/dd88b821f43262b464d44f586ab4d422d46a0f5a/AGENTS.md).
 These focused checks cover saved transport, credential
 selection, installation policy, reconnects, the list of computers and cross-computer rooms.
