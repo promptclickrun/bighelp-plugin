@@ -151,14 +151,14 @@ Each leaf needs a `Plugin.cli_command` handler.
 
 These calls consume host methods. `Plugin.rpc` declares a plugin method.
 
-- `config.get` in `loopdy_plugin/workspace_root.py`
-- `groups.state` in `loopdy_plugin/room_activity_api.py`
-- `profiles.get_asset` in `loopdy_plugin/managed_notifications.py`
-- `projects.get` in `loopdy_plugin/native_project_git.py`
-- `session.create` in `loopdy_plugin/bot_chat.py`
-- `session.events.since` in `loopdy_plugin/chat_live.py`
-- `session.interrupt` in `loopdy_plugin/chat_live.py`
-- `session.resume` in `loopdy_plugin/chat_live.py`
+- `config.get` in `loopdy_plugin/workspace_root.py`. Session working directory is partial. Need authorized agent project defaults.
+- `groups.state` in `loopdy_plugin/room_activity_api.py`. Room events lack complete membership and state.
+- `profiles.get_asset` in `loopdy_plugin/managed_notifications.py`. Need a media handle scoped to the authorized profile.
+- `projects.get` in `loopdy_plugin/native_project_git.py`. Need an immutable workspace handle for the chat's project.
+- `session.create` in `loopdy_plugin/bot_chat.py`. Session posting cannot reserve a hidden chat or return its creation receipt.
+- `session.events.since` in `loopdy_plugin/chat_live.py`. Stream hooks lack a durable ordered cursor and gap recovery.
+- `session.interrupt` in `loopdy_plugin/chat_live.py`. Need a generation-bound stop on the actual owner.
+- `session.resume` in `loopdy_plugin/chat_live.py`. History reads cannot restore an active conversation and its leases.
 
 ## Dashboard
 
@@ -400,85 +400,85 @@ WS /native/computer-screen/ws
 
 The 122 runtime Python files include 299 static and literal dynamic references in 75 files. Repeated sites are counted. The JSON includes line numbers and expressions. This excludes tests and scripts, includes the dashboard entry, and cannot detect arbitrary runtime lookup. A module name here describes a legacy dependency, never an SDK import allowance.
 
-| Module | References | Runtime files |
-| --- | ---: | --- |
-| `agent.account_usage` | 1 | `provider_usage.py` |
-| `agent.anthropic_credentials` | 1 | `provider_usage.py` |
-| `agent.codex_headers` | 1 | `live_voice_auth.py` |
-| `agent.credential_sources` | 1 | `provider_usage.py` |
-| `agent.prompt_builder` | 2 | `core_files.py`, `native_skills_import.py` |
-| `agent.redact` | 2 | `agents_background.py`, `spaces.py` |
-| `agent.secret_scope` | 3 | `gemini_live.py`, `provider_sign_in.py`, `secure_input.py` |
-| `agent.skill_utils` | 1 | `native_skills_import.py` |
-| `agent.tts_registry` | 2 | `voice_catalog.py` |
-| `agent.vault_store` | 2 | `vault_link.py` |
-| `browser.supervisor` | 2 | `browser_previews.py` |
-| `cron` | 1 | `spaces.py` |
-| `cron.execution_identity` | 1 | `scheduled_links.py` |
-| `cron.jobs` | 5 | `spaces.py`, `workflow_api.py`, `workflow_trigger.py` |
-| `cron.scheduler_worker_env` | 2 | `plugin_update.py`, `workflow_runner.py` |
-| `gateway.config` | 1 | `adapter.py` |
-| `gateway.hosted_rooms` | 2 | `room_activity_api.py` |
-| `gateway.platform_registry` | 1 | `notification_channels.py` |
-| `gateway.platforms` | 1 | `device_photos.py` |
-| `gateway.platforms.base` | 7 | `adapter.py`, `agent_board.py`, `attachments.py`, `image_drafts.py`, `native_attachments.py` |
-| `gateway.response_filters` | 1 | `managed_notifications.py` |
-| `gateway.session_context` | 4 | `reactions.py`, `secure_input.py`, `tool_session.py` |
-| `gateway.session_policy` | 1 | `workflow_runner.py` |
-| `gateway.status` | 1 | `agents_background.py` |
-| `hermes_cli` | 5 | `agent_profiles.py`, `core_files.py`, `host_telemetry.py`, `native_project_git.py` |
-| `hermes_cli._parser` | 1 | `workflow_runner.py` |
-| `hermes_cli.active_sessions` | 3 | `chat_activity.py`, `host_restart.py` |
-| `hermes_cli.auth` | 3 | `provider_sign_in.py`, `provider_usage.py` |
-| `hermes_cli.config` | 17 | `agent_templates.py`, `composio.py`, `legacy_cleanup.py`, `provider_sign_in.py`, `provider_sign_in_helper.py`, `provider_usage.py`, `team.py`, `voice_catalog.py`, `workspace_root.py` |
-| `hermes_cli.config_backend` | 1 | `team.py` |
-| `hermes_cli.copilot_auth` | 3 | `provider_sign_in.py`, `provider_sign_in_helper.py` |
-| `hermes_cli.dashboard_auth.base` | 1 | `native_context.py` |
-| `hermes_cli.gateway_client` | 2 | `bot_chat.py` |
-| `hermes_cli.gateway_runtime` | 2 | `bot_chat.py` |
-| `hermes_cli.mcp_config` | 1 | `composio.py` |
-| `hermes_cli.middleware` | 1 | `native_device_tools.py` |
-| `hermes_cli.nous_account` | 1 | `provider_usage.py` |
-| `hermes_cli.plugin_catalog` | 2 | `marketplace.py` |
-| `hermes_cli.plugins` | 7 | `browser_previews.py`, `host_telemetry.py`, `registration.py`, `room_activity.py`, `voice_catalog.py` |
-| `hermes_cli.plugins_cmd` | 1 | `marketplace.py` |
-| `hermes_cli.plugins_cmd_catalog` | 1 | `marketplace.py` |
-| `hermes_cli.profiles` | 72 | `agent_board.py`, `agent_deliveries.py`, `agent_profiles.py`, `agent_talk.py`, `agent_templates.py`, `agents_activity.py`, `bot_chat.py`, `chat_activity.py`, `chat_live.py`, `composio.py`, `core_files.py`, `device_photos.py`, `durable_sessions.py`, `image_drafts.py`, `native_api.py`, `native_attachments.py`, `native_context.py`, `native_device_tools.py`, `native_project_git.py`, `native_uploads.py`, `native_voice.py`, `notification_channels.py`, `people.py`, `plugin_links.py`, `provider_sign_in.py`, `provider_usage.py`, `session_state.py`, `team.py`, `usage_activity.py`, `voice_brief.py`, `voice_history.py`, `workflow_api.py`, `workflow_tools.py`, `workspace_artifacts.py`, `workspace_capabilities.py`, `workspace_root.py` |
-| `hermes_cli.provider_catalog` | 1 | `provider_sign_in.py` |
-| `hermes_cli.quiet_single_query` | 1 | `workflow_runner.py` |
-| `hermes_cli.runtime_provider` | 2 | `live_voice_auth.py`, `provider_usage.py` |
-| `hermes_cli.web_routers._common` | 2 | `composio.py`, `team.py` |
-| `hermes_cli.web_routers.cron` | 1 | `completion_events.py` |
-| `hermes_cli.web_routers.sessions` | 2 | `completion_events.py` |
-| `hermes_cli.web_routers.skills` | 1 | `native_skills_import.py` |
-| `hermes_cli.web_server_profiles` | 1 | `native_voice.py` |
-| `hermes_constants` | 62 | `adapter.py`, `agent_board.py`, `app_state.py`, `bot_chat.py`, `catalog_submissions.py`, `device_photos.py`, `goal_categories.py`, `host_telemetry.py`, `html_apps.py`, `image_drafts.py`, `live_alerts.py`, `managed_notifications.py`, `marketplace.py`, `my_templates.py`, `native_api.py`, `native_attachments.py`, `native_context.py`, `native_device_tools.py`, `native_project_git.py`, `native_uploads.py`, `native_voice.py`, `people.py`, `plugin_update.py`, `provider_sign_in.py`, `provider_usage.py`, `registration.py`, `room_activity_api.py`, `room_presence.py`, `spaces.py`, `team.py`, `template_tools.py`, `workflow_api.py`, `workflow_trigger.py`, `workspace_capabilities.py`, `workspace_files_api.py`, `workspace_root.py` |
-| `hermes_state` | 7 | `agents_activity.py`, `durable_sessions.py`, `native_device_tools.py`, `session_state.py`, `voice_history.py` |
-| `hermes_state_local` | 1 | `bot_chat.py` |
-| `hermes_state_registry` | 2 | `reactions.py`, `session_state.py` |
-| `model_tools` | 1 | `native_device_tools.py` |
-| `persistence_assembly` | 1 | `session_state.py` |
-| `process_identity` | 1 | `agents_activity.py` |
-| `providers` | 3 | `provider_sign_in.py`, `provider_sign_in_helper.py`, `provider_usage.py` |
-| `providers.base` | 1 | `provider_usage.py` |
-| `tools` | 7 | `native_skills_import.py`, `reactions.py`, `secure_input.py`, `template_tools.py` |
-| `tools.approval` | 3 | `agents_activity.py`, `template_tools.py`, `workflow_tools.py` |
-| `tools.clarify_gateway` | 1 | `dashboard/plugin_api.py` |
-| `tools.env_passthrough` | 2 | `secure_input.py` |
-| `tools.environments.local` | 1 | `spaces.py` |
-| `tools.environments.local_env_policy` | 1 | `secure_input.py` |
-| `tools.mcp_oauth` | 1 | `composio.py` |
-| `tools.mcp_tool_common` | 1 | `composio.py` |
-| `tools.memory_tool_store` | 1 | `core_files.py` |
-| `tools.plugin_guard` | 1 | `plugin_update_worker.py` |
-| `tools.process_registry` | 1 | `durable_sessions.py` |
-| `tools.registry` | 1 | `naming.py` |
-| `tools.skills_guard` | 1 | `native_skills_import.py` |
-| `toolsets` | 1 | `workflow_api.py` |
-| `tui_gateway.hosted_room_driver` | 1 | `room_activity.py` |
-| `tui_gateway.mcp_rpc_helpers` | 1 | `composio.py` |
-| `tui_gateway.owner_forward` | 4 | `chat_live.py` |
-| `tui_gateway.server` | 7 | `agents_activity.py`, `durable_sessions.py`, `managed_notifications.py`, `native_device_tools.py`, `native_project_git.py`, `room_activity_api.py`, `workspace_root.py` |
-| `tui_gateway.server_requests` | 1 | `agents_activity.py` |
-| `utils` | 1 | `agent_profiles.py` |
-| `yaml_compat` | 1 | `plugin_update_worker.py` |
+| Module | References | Runtime files | SDK 1.1.0 candidate or missing contract |
+| --- | ---: | --- | --- |
+| `agent.account_usage` | 1 | `provider_usage.py` | Read-only limits through `models.account_usage`. See the account comparison gap. |
+| `agent.anthropic_credentials` | 1 | `provider_usage.py` | Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients. |
+| `agent.codex_headers` | 1 | `live_voice_auth.py` | Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients. |
+| `agent.credential_sources` | 1 | `provider_usage.py` | Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients. |
+| `agent.prompt_builder` | 2 | `core_files.py`, `native_skills_import.py` | Use `Plugin.system_prompt_section` and host session facts. Verify prompt limits. |
+| `agent.redact` | 2 | `agents_background.py`, `spaces.py` | Use `services.redaction` plus the existing stricter egress allowlists. |
+| `agent.secret_scope` | 3 | `gemini_live.py`, `provider_sign_in.py`, `secure_input.py` | Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients. |
+| `agent.skill_utils` | 1 | `native_skills_import.py` | `services.skills` offers discovery. Need an approved install transaction. |
+| `agent.tts_registry` | 2 | `voice_catalog.py` | `media.settings` and speech actions lack provider voice discovery. |
+| `agent.vault_store` | 2 | `vault_link.py` | Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients. |
+| `browser.supervisor` | 2 | `browser_previews.py` | No browser supervisor or owned tab preview contract. |
+| `cron` | 1 | `spaces.py` | `services.cron` is limited to owned jobs. Need authorization for existing jobs and worker execution. |
+| `cron.execution_identity` | 1 | `scheduled_links.py` | `services.cron` is limited to owned jobs. Need authorization for existing jobs and worker execution. |
+| `cron.jobs` | 5 | `spaces.py`, `workflow_api.py`, `workflow_trigger.py` | `services.cron` is limited to owned jobs. Need authorization for existing jobs and worker execution. |
+| `cron.scheduler_worker_env` | 2 | `plugin_update.py`, `workflow_runner.py` | `services.cron` is limited to owned jobs. Need authorization for existing jobs and worker execution. |
+| `gateway.config` | 1 | `adapter.py` | Use `Plugin.platform` and `PlatformTraits`. Verify lifecycle and target handling in process. |
+| `gateway.hosted_rooms` | 2 | `room_activity_api.py` | `gateway.room.member_activity` observes events. Need authorized membership and typing state. |
+| `gateway.platform_registry` | 1 | `notification_channels.py` | Use `Plugin.platform` and `PlatformTraits`. Verify lifecycle and target handling in process. |
+| `gateway.platforms` | 1 | `device_photos.py` | Use `Plugin.platform` and `PlatformTraits`. Verify lifecycle and target handling in process. |
+| `gateway.platforms.base` | 7 | `adapter.py`, `agent_board.py`, `attachments.py`, `image_drafts.py`, `native_attachments.py` | Use `Plugin.platform` and `PlatformTraits`. Verify lifecycle and target handling in process. |
+| `gateway.response_filters` | 1 | `managed_notifications.py` | `model.output` composes transforms. Check first-rewrite behavior and streaming. |
+| `gateway.session_context` | 4 | `reactions.py`, `secure_input.py`, `tool_session.py` | `ToolCall` and session facts cover identity only partly. No source retention policy override. |
+| `gateway.session_policy` | 1 | `workflow_runner.py` | `ToolCall` and session facts cover identity only partly. No source retention policy override. |
+| `gateway.status` | 1 | `agents_background.py` | No process liveness, safe restart or authoritative background process snapshot. |
+| `hermes_cli` | 5 | `agent_profiles.py`, `core_files.py`, `host_telemetry.py`, `native_project_git.py` | `DashboardServices` needs operation-scoped profile delegation and authenticated identity. |
+| `hermes_cli._parser` | 1 | `workflow_runner.py` | `Plugin.cli_command` and `CliArgument`. Preserve hidden names, input and output. |
+| `hermes_cli.active_sessions` | 3 | `chat_activity.py`, `host_restart.py` | No process liveness, safe restart or authoritative background process snapshot. |
+| `hermes_cli.auth` | 3 | `provider_sign_in.py`, `provider_usage.py` | Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients. |
+| `hermes_cli.config` | 17 | `agent_templates.py`, `composio.py`, `legacy_cleanup.py`, `provider_sign_in.py`, `provider_sign_in_helper.py`, `provider_usage.py`, `team.py`, `voice_catalog.py`, `workspace_root.py` | `settings` and `host_settings` narrow access. Never write arbitrary host config. |
+| `hermes_cli.config_backend` | 1 | `team.py` | `settings` and `host_settings` narrow access. Never write arbitrary host config. |
+| `hermes_cli.copilot_auth` | 3 | `provider_sign_in.py`, `provider_sign_in_helper.py` | Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients. |
+| `hermes_cli.dashboard_auth.base` | 1 | `native_context.py` | `DashboardServices` needs operation-scoped profile delegation and authenticated identity. |
+| `hermes_cli.gateway_client` | 2 | `bot_chat.py` | `Plugin.rpc` declares methods. Need named host actions on the session owner. See RPC table. |
+| `hermes_cli.gateway_runtime` | 2 | `bot_chat.py` | `Plugin.rpc` declares methods. Need named host actions on the session owner. See RPC table. |
+| `hermes_cli.mcp_config` | 1 | `composio.py` | `services.mcp` lacks general integration sign-in and profile configuration. |
+| `hermes_cli.middleware` | 1 | `native_device_tools.py` | `Plugin.middleware` and `Next`. Phone execution requires a lease on the owner. |
+| `hermes_cli.nous_account` | 1 | `provider_usage.py` | Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients. |
+| `hermes_cli.plugin_catalog` | 2 | `marketplace.py` | `inventory` gives information. Need safe host-owned install, update, scan and rollback. |
+| `hermes_cli.plugins` | 7 | `browser_previews.py`, `host_telemetry.py`, `registration.py`, `room_activity.py`, `voice_catalog.py` | `inventory` gives information. Need safe host-owned install, update, scan and rollback. |
+| `hermes_cli.plugins_cmd` | 1 | `marketplace.py` | `inventory` gives information. Need safe host-owned install, update, scan and rollback. |
+| `hermes_cli.plugins_cmd_catalog` | 1 | `marketplace.py` | `inventory` gives information. Need safe host-owned install, update, scan and rollback. |
+| `hermes_cli.profiles` | 72 | `agent_board.py`, `agent_deliveries.py`, `agent_profiles.py`, `agent_talk.py`, `agent_templates.py`, `agents_activity.py`, `bot_chat.py`, `chat_activity.py`, `chat_live.py`, `composio.py`, `core_files.py`, `device_photos.py`, `durable_sessions.py`, `image_drafts.py`, `native_api.py`, `native_attachments.py`, `native_context.py`, `native_device_tools.py`, `native_project_git.py`, `native_uploads.py`, `native_voice.py`, `notification_channels.py`, `people.py`, `plugin_links.py`, `provider_sign_in.py`, `provider_usage.py`, `session_state.py`, `team.py`, `usage_activity.py`, `voice_brief.py`, `voice_history.py`, `workflow_api.py`, `workflow_tools.py`, `workspace_artifacts.py`, `workspace_capabilities.py`, `workspace_root.py` | `DashboardServices` needs operation-scoped profile delegation and authenticated identity. |
+| `hermes_cli.provider_catalog` | 1 | `provider_sign_in.py` | `models.providers` and `backends` expose facts. No delegated provider account management. |
+| `hermes_cli.quiet_single_query` | 1 | `workflow_runner.py` | `services.llm` cannot replace a supervised scheduled process with scoped execution policy. |
+| `hermes_cli.runtime_provider` | 2 | `live_voice_auth.py`, `provider_usage.py` | Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients. |
+| `hermes_cli.web_routers._common` | 2 | `composio.py`, `team.py` | `DashboardServices` needs operation-scoped profile delegation and authenticated identity. |
+| `hermes_cli.web_routers.cron` | 1 | `completion_events.py` | `services.cron` is limited to owned jobs. Need authorization for existing jobs and worker execution. |
+| `hermes_cli.web_routers.sessions` | 2 | `completion_events.py` | `services.sessions` covers bounded reads. Need exact chat creation, reactions, lineage and append operations. |
+| `hermes_cli.web_routers.skills` | 1 | `native_skills_import.py` | `services.skills` offers discovery. Need an approved install transaction. |
+| `hermes_cli.web_server_profiles` | 1 | `native_voice.py` | `DashboardServices` needs operation-scoped profile delegation and authenticated identity. |
+| `hermes_constants` | 62 | `adapter.py`, `agent_board.py`, `app_state.py`, `bot_chat.py`, `catalog_submissions.py`, `device_photos.py`, `goal_categories.py`, `host_telemetry.py`, `html_apps.py`, `image_drafts.py`, `live_alerts.py`, `managed_notifications.py`, `marketplace.py`, `my_templates.py`, `native_api.py`, `native_attachments.py`, `native_context.py`, `native_device_tools.py`, `native_project_git.py`, `native_uploads.py`, `native_voice.py`, `people.py`, `plugin_update.py`, `provider_sign_in.py`, `provider_usage.py`, `registration.py`, `room_activity_api.py`, `room_presence.py`, `spaces.py`, `team.py`, `template_tools.py`, `workflow_api.py`, `workflow_trigger.py`, `workspace_capabilities.py`, `workspace_files_api.py`, `workspace_root.py` | `DashboardServices` needs operation-scoped profile delegation and authenticated identity. |
+| `hermes_state` | 7 | `agents_activity.py`, `durable_sessions.py`, `native_device_tools.py`, `session_state.py`, `voice_history.py` | `services.sessions` covers bounded reads. Need exact chat creation, reactions, lineage and append operations. |
+| `hermes_state_local` | 1 | `bot_chat.py` | `services.sessions` covers bounded reads. Need exact chat creation, reactions, lineage and append operations. |
+| `hermes_state_registry` | 2 | `reactions.py`, `session_state.py` | `services.sessions` covers bounded reads. Need exact chat creation, reactions, lineage and append operations. |
+| `model_tools` | 1 | `native_device_tools.py` | `Plugin.tool` and `services.tools`. Preserve toolset selection and alias semantics. |
+| `persistence_assembly` | 1 | `session_state.py` | `services.sessions` covers bounded reads. Need exact chat creation, reactions, lineage and append operations. |
+| `process_identity` | 1 | `agents_activity.py` | No process liveness, safe restart or authoritative background process snapshot. |
+| `providers` | 3 | `provider_sign_in.py`, `provider_sign_in_helper.py`, `provider_usage.py` | `models.providers` and `backends` expose facts. No delegated provider account management. |
+| `providers.base` | 1 | `provider_usage.py` | `models.providers` and `backends` expose facts. No delegated provider account management. |
+| `tools` | 7 | `native_skills_import.py`, `reactions.py`, `secure_input.py`, `template_tools.py` | Mixed desktop, skill and secret operations need distinct authorized services. |
+| `tools.approval` | 3 | `agents_activity.py`, `template_tools.py`, `workflow_tools.py` | `Plugin.approval_transport` presents a decision. Need host requests for nested actions and masked input. |
+| `tools.clarify_gateway` | 1 | `dashboard/plugin_api.py` | `Plugin.approval_transport` presents a decision. Need host requests for nested actions and masked input. |
+| `tools.env_passthrough` | 2 | `secure_input.py` | Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients. |
+| `tools.environments.local` | 1 | `spaces.py` | `services.llm` cannot replace a supervised scheduled process with scoped execution policy. |
+| `tools.environments.local_env_policy` | 1 | `secure_input.py` | `services.llm` cannot replace a supervised scheduled process with scoped execution policy. |
+| `tools.mcp_oauth` | 1 | `composio.py` | `services.mcp` lacks general integration sign-in and profile configuration. |
+| `tools.mcp_tool_common` | 1 | `composio.py` | `services.mcp` lacks general integration sign-in and profile configuration. |
+| `tools.memory_tool_store` | 1 | `core_files.py` | Only curated memory is exposed. No general workspace or memory-store access. |
+| `tools.plugin_guard` | 1 | `plugin_update_worker.py` | `inventory` gives information. Need safe host-owned install, update, scan and rollback. |
+| `tools.process_registry` | 1 | `durable_sessions.py` | No process liveness, safe restart or authoritative background process snapshot. |
+| `tools.registry` | 1 | `naming.py` | `Plugin.tool` and `services.tools`. Preserve toolset selection and alias semantics. |
+| `tools.skills_guard` | 1 | `native_skills_import.py` | `services.skills` offers discovery. Need an approved install transaction. |
+| `toolsets` | 1 | `workflow_api.py` | `Plugin.tool` and `services.tools`. Preserve toolset selection and alias semantics. |
+| `tui_gateway.hosted_room_driver` | 1 | `room_activity.py` | `gateway.room.member_activity` observes events. Need authorized membership and typing state. |
+| `tui_gateway.mcp_rpc_helpers` | 1 | `composio.py` | `services.mcp` lacks general integration sign-in and profile configuration. |
+| `tui_gateway.owner_forward` | 4 | `chat_live.py` | `Plugin.rpc` declares methods. Need named host actions on the session owner. See RPC table. |
+| `tui_gateway.server` | 7 | `agents_activity.py`, `durable_sessions.py`, `managed_notifications.py`, `native_device_tools.py`, `native_project_git.py`, `room_activity_api.py`, `workspace_root.py` | `Plugin.rpc` declares methods. Need named host actions on the session owner. See RPC table. |
+| `tui_gateway.server_requests` | 1 | `agents_activity.py` | `Plugin.approval_transport` presents a decision. Need host requests for nested actions and masked input. |
+| `utils` | 1 | `agent_profiles.py` | Replace with local helpers only for plugin-owned data and within filesystem policy. |
+| `yaml_compat` | 1 | `plugin_update_worker.py` | Replace with local helpers only for plugin-owned data and within filesystem policy. |

@@ -163,6 +163,73 @@ HOOKS = {
 }
 
 
+RPC_MAP = {
+    "config.get": "Session working directory is partial. Need authorized agent project defaults.",
+    "groups.state": "Room events lack complete membership and state.",
+    "profiles.get_asset": "Need a media handle scoped to the authorized profile.",
+    "projects.get": "Need an immutable workspace handle for the chat's project.",
+    "session.create": "Session posting cannot reserve a hidden chat or return its creation receipt.",
+    "session.events.since": "Stream hooks lack a durable ordered cursor and gap recovery.",
+    "session.interrupt": "Need a generation-bound stop on the actual owner.",
+    "session.resume": "History reads cannot restore an active conversation and its leases.",
+}
+
+
+# Group by authority required, not by which Python module happens to expose it.
+HOST_MAP = {
+    "Read-only limits through `models.account_usage`. See the account comparison gap.": "agent.account_usage",
+    "Profile provider authentication stays in Hermes. Plugin OAuth covers only declared clients.":
+        "agent.anthropic_credentials agent.codex_headers agent.credential_sources agent.secret_scope "
+        "agent.vault_store hermes_cli.auth hermes_cli.copilot_auth hermes_cli.nous_account "
+        "hermes_cli.runtime_provider tools.env_passthrough",
+    "`models.providers` and `backends` expose facts. No delegated provider account management.":
+        "hermes_cli.provider_catalog providers providers.base",
+    "`media.settings` and speech actions lack provider voice discovery.":
+        "agent.tts_registry tools.tts_tool_plugins",
+    "Use `Plugin.system_prompt_section` and host session facts. Verify prompt limits.": "agent.prompt_builder",
+    "Use `services.redaction` plus the existing stricter egress allowlists.": "agent.redact",
+    "`services.skills` offers discovery. Need an approved install transaction.":
+        "agent.skill_utils hermes_cli.web_routers.skills tools.skills_guard",
+    "No browser supervisor or owned tab preview contract.": "browser.supervisor",
+    "`services.cron` is limited to owned jobs. Need authorization for existing jobs and worker execution.":
+        "cron cron.execution_identity cron.jobs cron.scheduler_worker_env hermes_cli.web_routers.cron",
+    "Use `Plugin.platform` and `PlatformTraits`. Verify lifecycle and target handling in process.":
+        "gateway.config gateway.platform_registry gateway.platforms gateway.platforms.base",
+    "`gateway.room.member_activity` observes events. Need authorized membership and typing state.":
+        "gateway.hosted_rooms tui_gateway.hosted_room_driver",
+    "`model.output` composes transforms. Check first-rewrite behavior and streaming.": "gateway.response_filters",
+    "`ToolCall` and session facts cover identity only partly. No source retention policy override.":
+        "gateway.session_context gateway.session_policy",
+    "No process liveness, safe restart or authoritative background process snapshot.":
+        "gateway.status hermes_cli.active_sessions process_identity tools.process_registry",
+    "`DashboardServices` needs operation-scoped profile delegation and authenticated identity.":
+        "hermes_cli.dashboard_auth.base hermes_cli.profiles hermes_cli.web_server_profiles "
+        "hermes_cli.web_routers._common hermes_cli hermes_constants",
+    "`settings` and `host_settings` narrow access. Never write arbitrary host config.":
+        "hermes_cli.config hermes_cli.config_backend",
+    "`Plugin.cli_command` and `CliArgument`. Preserve hidden names, input and output.": "hermes_cli._parser",
+    "`Plugin.middleware` and `Next`. Phone execution requires a lease on the owner.": "hermes_cli.middleware",
+    "`services.mcp` lacks general integration sign-in and profile configuration.":
+        "hermes_cli.mcp_config tools.mcp_oauth tools.mcp_tool_common tui_gateway.mcp_rpc_helpers",
+    "`inventory` gives information. Need safe host-owned install, update, scan and rollback.":
+        "hermes_cli.plugin_catalog hermes_cli.plugins hermes_cli.plugins_cmd hermes_cli.plugins_cmd_catalog tools.plugin_guard",
+    "`services.llm` cannot replace a supervised scheduled process with scoped execution policy.":
+        "hermes_cli.quiet_single_query tools.environments.local tools.environments.local_env_policy",
+    "`services.sessions` covers bounded reads. Need exact chat creation, reactions, lineage and append operations.":
+        "hermes_state hermes_state_local hermes_state_registry persistence_assembly hermes_cli.web_routers.sessions",
+    "`Plugin.rpc` declares methods. Need named host actions on the session owner. See RPC table.":
+        "hermes_cli.gateway_client hermes_cli.gateway_runtime tui_gateway.owner_forward tui_gateway.server",
+    "`Plugin.tool` and `services.tools`. Preserve toolset selection and alias semantics.":
+        "model_tools tools.registry toolsets",
+    "`Plugin.approval_transport` presents a decision. Need host requests for nested actions and masked input.":
+        "tools.approval tools.clarify_gateway tui_gateway.server_requests",
+    "Only curated memory is exposed. No general workspace or memory-store access.": "tools.memory_tool_store",
+    "Mixed desktop, skill and secret operations need distinct authorized services.": "tools",
+    "Replace with local helpers only for plugin-owned data and within filesystem policy.": "utils yaml_compat",
+}
+MODULE_MAP = {name: mapping for mapping, names in HOST_MAP.items() for name in names.split()}
+
+
 def markdown(report):
     """A compact companion to the full machine-readable declarations and source positions."""
     lines = ["# Bighelp registration inventory", "",
@@ -197,7 +264,7 @@ def markdown(report):
     lines += ["", "## Core RPC clients", "",
               "These calls consume host methods. `Plugin.rpc` declares a plugin method.", ""]
     for name, files in sorted(report["outbound_rpc"].items()):
-        lines.append(f"- `{name}` in " + ", ".join(f"`{file}`" for file in files))
+        lines.append(f"- `{name}` in " + ", ".join(f"`{file}`" for file in files) + ". " + RPC_MAP[name])
     features = report["process_features"]
     lines += ["", "## Dashboard", "",
               f"The disposable registration process reported {len(features)} features. "
@@ -215,10 +282,12 @@ def markdown(report):
               "The JSON includes line numbers and expressions. This excludes tests and scripts, "
               "includes the dashboard entry, and cannot detect arbitrary runtime lookup. "
               "A module name here describes a legacy dependency, never an SDK import allowance.", "",
-              "| Module | References | Runtime files |", "| --- | ---: | --- |"]
+              "| Module | References | Runtime files | SDK 1.1.0 candidate or missing contract |",
+              "| --- | ---: | --- | --- |"]
     for module, sites in sorted(imports.items()):
         owners = sorted({site[0].removeprefix("loopdy_plugin/") for site in sites})
-        lines.append(f"| `{module}` | {len(sites)} | " + ", ".join(f"`{owner}`" for owner in owners) + " |")
+        lines.append(f"| `{module}` | {len(sites)} | " + ", ".join(f"`{owner}`" for owner in owners)
+                     + f" | {MODULE_MAP[module]} |")
     return "\n".join(lines) + "\n"
 
 
