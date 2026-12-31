@@ -306,8 +306,11 @@ def main():
     parser.add_argument("host", type=Path, help="disposable Hermes checkout")
     parser.add_argument("cache", type=Path, nargs="?", help="disposable Hermes PM cache root")
     parser.add_argument("--source", default="HEAD", help="committed candidate to export")
-    parser.add_argument("--probe-replacement", action="store_true",
-                        help="separately test refusal of a future minimum on a throwaway plugin")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--probe-replacement", action="store_true",
+                      help="separately test refusal of a future minimum on a throwaway plugin")
+    mode.add_argument("--cli-release", action="store_true",
+                      help="exercise the normal CLI and its detached worker with a local latest-release response")
     args = parser.parse_args()
     host = args.host.resolve()
     if Path(sys.prefix).resolve() != host / ".venv":
@@ -341,6 +344,9 @@ def main():
             print("Host", git(host, "rev-parse", "HEAD"), "plugin", source, flush=True)
             if args.probe_replacement:
                 probe_replacement(home)
+            elif args.cli_release:
+                from check_cli_release import check_cli
+                check_cli(home, host, source)
             else:
                 check(home, root / "mirror", source)
 

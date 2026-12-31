@@ -33,10 +33,11 @@ These are upgrade checks for the legacy package. SDK qualification is still open
 
 ## Reproduce in disposable checkouts
 
-Use a clean Bighelp checkout, Git, Python 3.11 or newer and disposable Linux Hermes
-source checkouts with their own working `.venv`. For the recorded checkouts, run
-`uv sync --python python3.14` from each host checkout. Use trusted source and a new
-temporary home. Do not use a gateway's checkout or a real user's PM cache. Fetch
+Use a clean Bighelp checkout, Git and disposable Linux Hermes source checkouts
+with their own working `.venv`. Use `uv sync --python 3.12` on 0.21.x and
+`uv sync --python 3.14` on the tested 1.1.x and main checkouts. The test interpreters
+were 3.12.14 and 3.14.10 respectively. Use trusted source and a new temporary home.
+Do not use a gateway's checkout or a real user's PM cache. Fetch
 the existing release object without adding local release tags. Run from the plugin root.
 
 ```sh
@@ -99,6 +100,8 @@ production timeouts. Run sequentially on a quiet machine. A timeout is a failed 
 ## Measured results
 
 The test starts at release 3.59.0, commit `d6feff83969a669fd39f3bce7ec38fdc1163f828`.
+These results apply only to the listed export trees. Repeat the checks after
+any subsequent production change.
 The two candidates differ in the shipped Computer Screen bridge and the metadata
 returned by its observe route. The second advertises a ticket header and rejects
 ambiguous credentials. The installer harness does not open a screen socket.
@@ -115,11 +118,11 @@ and `loopdy_plugin/version.py` to 3.59.1. The released worker re-scans that fixt
 
 | Hermes source | Exact host commit | Upgrade to 799cda7 | Upgrade to 9e8da31 | Future minimum in Doctor | Incompatible CLI replacement |
 | --- | --- | --- | --- | --- | --- |
-| 0.21.1 | `8226c2f6a283c48fb97c1750a0ec2907739146d0` | Passed | Unverified | Refused | Replaced, unsafe |
-| 0.21.2 | `1c671beab29164d8931c5d01c5739502267089d8` | Pending | Unverified | Refused | Replaced, unsafe |
-| 1.1.0 | `064c0c9df2d1df27a813b5978bcd11fd757dcb2d` | Passed | Unverified | Refused | Refused, original retained |
-| 1.1.2 | `d8778557d325ba4ad5c7da02ec9717c7e7b72e66` | Pending | Unverified | Refused | Refused, original retained |
-| main | `2785c352a15684e0a0c4c16790c4dd5d2ce31bcf` | Passed | Unverified | Refused | Refused, original retained |
+| 0.21.1 | `8226c2f6a283c48fb97c1750a0ec2907739146d0` | Passed | Passed | Refused | Replaced, unsafe |
+| 0.21.2 | `1c671beab29164d8931c5d01c5739502267089d8` | Passed | Unverified | Refused | Replaced, unsafe |
+| 1.1.0 | `064c0c9df2d1df27a813b5978bcd11fd757dcb2d` | Passed | Passed | Refused | Refused, original retained |
+| 1.1.2 | `d8778557d325ba4ad5c7da02ec9717c7e7b72e66` | Passed | Unverified | Refused | Refused, original retained |
+| main | `2785c352a15684e0a0c4c16790c4dd5d2ce31bcf` | Passed | Passed | Refused | Refused, original retained |
 
 Each passing run includes a safe verdict with no high or critical findings in the
 unforced scan. Hermes 0.21.x reported 96 medium and 11 low findings. The newer
@@ -151,7 +154,64 @@ This does not test GitHub release discovery, a live gateway restart, recovery fr
 interrupted swap, restoring the backup, a real notification service, an app-driven
 replacement or activation on a phone. Notification enrollment uses a local response.
 An example of each store is limited evidence for data preservation. It cannot establish
-parity across all saved data formats or profiles.
+parity across all saved data formats or profiles. The [gateway activation and rollback
+probe](HERMES_SDK_GATEWAY.md#service-activation-and-rollback) starts fresh disposable
+services from clean packages. It does not restart a running gateway from this worker.
+
+## Exercising the released command and its worker
+
+Use the same prepared checkouts in a disposable Linux container without a systemd
+user manager. Omit `"$cache"` on 0.21.1.
+
+```sh
+"$python" scripts/check_upgrade.py "$host" "$cache" --cli-release \
+  --source 9e8da31bd4425d1da38da3dfae0e3e232c0f61a2
+```
+
+This mode installs 3.59.0 with the real repository identifier and exact release
+revision. Each case invokes `hermes bighelp update` through the host CLI module.
+The released plugin copies its own worker, starts a detached process and records
+progress in its normal journal. The probe waits for that operation, reads
+`hermes bighelp update-status` from another process and checks that the worker
+matches the one from 3.59.0. There is no gateway in these runs.
+
+The release service and Git transfers stay local. The release worker requests
+one GitHub `/releases/latest` object. It never downloads a full release list or
+searches older releases for a compatible build. A temporary Python environment
+supplies the three controlled HTTP responses in sequence. A Git transport fixture
+advertises the corresponding branch commits as remote tag references without
+writing tags. Git performs the clone, fetch, checkout and revision verification.
+The host still controls scanner policy, Doctor, enablement and replacement.
+
+| Host | Prerelease | Incompatible stable | Compatible stable |
+| --- | --- | --- | --- |
+| 0.21.1 | Failed safely | Blocked | Installed, restart required |
+| 1.1.0 | Failed safely | Blocked | Installed, restart required |
+| main | Failed safely | Blocked | Installed, restart required |
+
+The prerelease has a numeric tag and `prerelease=true` to exercise the flag
+itself. The incompatible fixture is a temporary 3.59.2 with
+`requires_hermes: ">=99.0.0"`. Doctor is also run directly on this exact
+revision to distinguish a host mismatch from other reasons for worker refusal.
+The compatible fixture is the temporary 3.59.1 described above.
+
+* The prerelease response yielded `failed` before a Git ref lookup. The CLI said
+  “The Bighelp plugin update failed. The previous installation remains available
+  for recovery.”
+* The incompatible release yielded `blocked` after resolving the revision and
+  staging it. The CLI said “The Bighelp plugin update was blocked before
+  installation. Review the host with Plugin Doctor.” Doctor identified
+  `requires hermes >=99.0.0` and printed the running version.
+* Both refusals left the exact released commit in place, a clean Git checkout,
+  byte-identical installer metadata and no operation backup. The original status
+  command still worked and both profile snapshots matched. The released updater's
+  own pre-install checks matter on older hosts because their raw installer can
+  replace a working plugin with an incompatible one.
+* The compatible release reached `installed_restart_required`. The CLI said
+  “The update is installed. Restart the Hermes gateway to activate it.” Checks
+  verified the new commit and metadata, old backup and metadata, both profiles,
+  repeated approval ID refusals and working status command. The worker never
+  requested a restart and reported no active revision.
 
 ## Proposed host contract and rollout
 
@@ -166,9 +226,9 @@ revision and bounded reason for refusal before consent. Recheck the choice at
 installation. An old client reads back the exact revision it requested, so silently
 substituting another release would also break that contract.
 
-An SDK-only channel becomes viable
-once old clients cannot resolve it as the global latest and the host can select an
-appropriate release without manual setup. Re-run these checks with the actual release
+An SDK-only channel becomes viable once old clients cannot resolve it as the
+global latest and the host can select an appropriate release without manual
+setup. Re-run these checks with the actual release
 export and the oldest supported host, then verify activation and rollback with old
 and current clients in the native simulator.
 
