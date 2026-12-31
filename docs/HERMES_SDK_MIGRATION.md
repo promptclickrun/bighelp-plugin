@@ -14,7 +14,8 @@ user's listener configuration or ship an SDK package that falls back to legacy c
 
 ## Baseline and scope
 
-- Compared the export at `9e8da31bd4425d1da38da3dfae0e3e232c0f61a2` with the actual
+- Compared the exports at `9e8da31bd4425d1da38da3dfae0e3e232c0f61a2` and
+  `bc15518edb033fca0322f102c0616a4fcc552fb2` with the actual
   [3.59.0 release](https://github.com/promptclickrun/bighelp-plugin/commit/d6feff83969a669fd39f3bce7ec38fdc1163f828).
   Development started at `b216c6de13c9024c85d99bb942b5c84448597a06`. The installable
   tree keeps the version, manifest, dashboard identity, `loopdy` home, skill prefix,
@@ -161,7 +162,8 @@ The scripts print the temporary commit IDs. No tags or releases are created.
 | Resolver on builds 191, 214 and 250 | Rejected drafts, flagged prereleases, an unflagged RC suffix, a missing ref and malformed Git packets. Resolved lightweight and annotated tags. Equal and newer rows did not qualify for an update. | Passed in compiled source. No signed app run. |
 | First run on 0.21.1 | The exact unforced request for incompatible 3.59.2 installed and enabled the advertised commit on an empty host. | **Failed.** |
 | Settings on 0.21.1 and 0.21.2 | Both installed 3.59.1, then incorrectly accepted 3.59.2. The old dashboard still served 3.59.1 until restart, then reported 3.59.2. Restored 3.59.0 and both profile snapshots. | **Failed.** 0.21.2 reproduced with the exact repository identifier. Full feature counts after each restart were 79, 80, 63 and 79. |
-| Settings on main | Installed 3.59.1. Refused 3.59.2 with code 5026 for the host floor. The old pin and enabled state survived. The restarted dashboard served 3.59.1. | Partial. See config and transport controls below. |
+| Settings on 1.1.0 and 1.1.2 | The original requests installed 3.59.1. The running dashboard initially reported 3.59.0. After restart the candidate reported 82 features with the header and 64 without. Both hosts refused 3.59.2 with code 5026 for the host floor. They served 3.59.1 through another restart. Restoring only the package brought back 3.59.0 with both profiles unchanged. | Passed for installation and cold rollback. Timing and Apple recovery are separate gates. |
+| Settings on main | Installed 3.59.1. Refused 3.59.2 with code 5026 for the host floor. The pin and enabled state survived. The restarted dashboard served 3.59.1 and rollback served 3.59.0. | Partial. See config and transport controls below. |
 | File activation and rollback on main | [Six new runtime IDs](HERMES_SDK_GATEWAY.md#service-activation-and-rollback), six signed chat turns, 53 tools, old and full feature lists, distinct profile identities, app-state revisions 1, 2 and 3. | Passed by cold start with exact packages. The real app restart action remains open. |
 | Actual CLI on 0.21.1, 1.1.0 and main | The released worker refused a prerelease and incompatible stable before replacement. It installed 3.59.1, backed up 3.59.0 and reported restart required. | Passed through installation. No automatic activation claim. |
 | Apple UI and signed distributions | The [Mac handoff](HERMES_SDK_APP_RELEASE.md#mac-handoff) includes the simulator, controlled responses, both buttons, independent service health, reconnect, data, expected refusals and recovery. | **Unverified.** Linux has no Apple SDK or simulator. The existing UI probe stops at Later. |
@@ -179,6 +181,20 @@ update, restarting **3.59.0** changed only `gateway.multiplex_profiles` from
 unset to true. [Hermes writes that default](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_cli/gateway_multiplex_mode.py#L196-L224).
 The newer fixture starts modern hosts with their default already recorded.
 Config bytes still participate in every snapshot. See [exact commands](HERMES_SDK_APP_RELEASE.md#authenticated-host-checks).
+
+The timed main run repeated the original repository requests with the
+`bc15518e` package, Swift from build 250 and temporary 3.59.1 commit
+`a3927f5a55087836bdedd549f103edd6722c7d28`. With several test suites
+competing for four CPUs, installing released 3.59.0 took 92.87 seconds and
+replacing it took 61.68 seconds. Heartbeats still succeeded. **Both missed
+the app's 45-second request deadline.** The probe stayed connected to
+observe the late writes and did not send a second install. A real client
+[closes the socket on expiry](https://github.com/promptclickrun/bighelp/blob/dd88b821f43262b464d44f586ab4d422d46a0f5a/Bighelp/DirectHermes/DirectHermesNetworking.swift#L1028-L1036).
+The dashboard activated 82 features and served 64 without negotiation.
+The incompatible update returned 5026 in 1.61 seconds with both profiles
+unchanged. A late readback does not qualify actual app recovery. Require
+an operation receipt or reconnect and verify the requested installation
+without automatically resubmitting the mutation.
 
 ## Minimal host changes for review
 
@@ -313,7 +329,7 @@ python -m unittest test_approval test_store test_dashboard_api -v
 python -m unittest test_chat_activity test_browser_previews test_session_state test_approval -v
 python -m unittest test_managed_approval_notifications test_managed_sealed_alerts \
     test_managed_notifications test_managed_question_notifications test_alert_kinds \
-    test_live_alerts test_card_notification_previews test_quiet_hours -v
+    test_live_alerts test_card_notification_previews test_quiet_hours test_approval test_session_state -v
 ~~~
 
 The compatibility plan runs ten production suites. Installation and publisher tests
@@ -323,21 +339,24 @@ increase installer timeouts or use a live checkout to make a test pass.
 
 ## Validation record
 
-These checks use synthetic profiles and loopback services. The shipping file set is
-139 files with Git tree `71edd1ed1ef26691781b6fc15fb61e2961340bed`. The first
-round used `799cda7b` (tree `e3554f1b5124c0ffa24131b53edfb1702f09723a`).
-The only subsequent production changes were the screen bridge and observation
-response. A new client can now present the screen proof in a dedicated header so
-a query log cannot record it. The previous spelling never shipped.
+These checks use synthetic profiles and loopback services. All three packages have
+139 files. Their version remains 3.59.0. Match the tree before comparing results.
+
+| Source | Package tree | Scope of production change |
+| --- | --- | --- |
+| `799cda7b` | `e3554f1b5124c0ffa24131b53edfb1702f09723a` | First compatibility and approval fixes |
+| `9e8da31b` | `71edd1ed1ef26691781b6fc15fb61e2961340bed` | Screen bridge and observation response. The new header keeps the screen proof out of logged URLs. |
+| `bc15518e` | `77fbb69f791fa0a1e6a901170bb237a3356aaf6f` | Only `managed_notifications.py`. Validate queued alert coordinates against local event detail. A missing or damaged entry must never revoke the phone's grant, disclose a raw session ID or stop other pending alerts. |
 
 | Check | Result | Scope |
 | --- | --- | --- |
-| SDK subset on 1.1.0, 1.1.2 and main | Passed | Identical regenerated manifests. Official check, validation, 14 normalized schemas, 23 vectors, forged keys and form ownership. Real discovery and registry dispatch in both isolation modes. The SDK subset is unchanged between the two exports. |
+| SDK subset on 1.1.0, 1.1.2 and main | Passed | Identical regenerated manifests. Official check, validation, 14 normalized schemas, 23 vectors, forged keys and form ownership. Real discovery and registry dispatch in both isolation modes. The SDK subset is unchanged across these exports. |
 | SDK approval presenter on all three | Passed in a fixture | Checked permitted response, refusal of extra scope, replay, binding, offline, no choices and timeout with actual SDK request types. No actual SDK phone transport. |
 | Stored forms from 3.59.0 on all three | Passed | The release wrote a submitted form. Real SDK registry dispatch refused another session, returned it once to the owner, then refused replay. The release reopened the store and verified erasure. Both modes passed. FakeServices separately blocked creating or reading forms on denied reads, denied writes and absent sessions. |
-| Production on 1.1.0, 1.1.2 and main | Blocked | Both exports register 53 tools and 39 hooks in Doctor. The first 1.1.0 run needed a retry after a ten-second timeout under load. Production manifest generation refused the entry point. The validator reported 392 lines of SDK findings per host, seven undeclared hook names and two undeclared middleware names. Several capabilities are in-process only. |
-| Legacy CI on 0.21.1 and 0.21.2 | Partial | Both rounds ran all ten suites with 250 cases each. 233 passed and 17 skipped on 0.21.1. 249 passed and one skipped on 0.21.2. A skip is an outstanding case. |
+| Production on 1.1.0, 1.1.2 and main | Blocked | All three packages register 53 tools and 39 hooks in Doctor. The first 1.1.0 run needed a retry after a ten-second timeout under load. On the final export Doctor exited 0, manifest generation refused the entry point and exited 1, and validation exited 1. The validator reported 392 lines of SDK findings per host, seven undeclared hook names and two undeclared middleware names. Several capabilities are in-process only. |
+| Legacy CI on 0.21.1 and 0.21.2 | Partial | The first two packages ran all ten suites with 250 cases each. 233 passed and 17 skipped on 0.21.1. 249 passed and one skipped on 0.21.2. A skip is an outstanding case. |
 | Approval and store isolation on all five | Passed | Eight cases on each host, including two simultaneous digests for one ID, no delivery for the loser, denied store open and a missing transitive dependency. No fallback after an open failure. |
+| Queued notifications and approvals on all five | Passed | 246 cases per host on the final production module, no skips. Missing, malformed and mismatched alert data failed locally without cancelling another valid send. An overlapping 188-case group including scheduled links, pictures and channel preferences passed on 0.21.2 and main. |
 | Real installer, native clients and companion | Partial | See the linked reports. Preserve the distinctions between preinstalled fixtures, real installer runs, synthetic clients and Apple builds. |
 
 The first main regression run during development discovered 2,570 cases with four
@@ -347,3 +366,20 @@ process cleanup and the installer timing out. A repeat was stopped when placing 
 temporary test homes under `~/.hermes` changed profile resolution. Use a separate
 temporary root and keep the dependency cache scoped to the installer. A targeted
 rerun is insufficient for acceptance.
+
+At `9e8da31b` the full runs found one error apiece. On main a browser fixture
+still had a thread using SQLite during temporary directory removal. On both
+1.1 tags the shell background launch left the test child ignoring Ctrl+C.
+Closing the test watcher and running each suite as a foreground command fixed
+the reproduction. No timeout or assertion was relaxed. Each host also passed
+the separate 42-case foreground run covering chat, browser, storage and approvals.
+
+The clean foreground repeats at `2ea1f7301099bd127d198840dd3475e394c259d8`
+use exactly the `9e8da31b` production files with updated tests. All three
+finished with 2,562 passes, 15 skips and no failures or errors per host.
+Elapsed times were 1,052.893 s on 1.1.0, 1,043.760 s on 1.1.2 and 903.773 s
+on main. The skipped cases cover eleven provider-plugin cases, prompt
+sections, macOS paths, the launchd lifecycle and a real per-user runtime
+directory. The runs also emitted unclosed SQLite resource warnings. These
+are incomplete gates. Use a disposable checkout, an offline wheel cache in
+the install fixture and the normal foreground unittest command above.

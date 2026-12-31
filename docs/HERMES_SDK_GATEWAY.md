@@ -133,7 +133,7 @@ PACKAGES=$(mktemp -d)
 mkdir "$PACKAGES/release"
 git archive d6feff83969a669fd39f3bce7ec38fdc1163f828 | tar -x -C "$PACKAGES/release"
 "$PY" scripts/publish_release.py --export "$PACKAGES/candidate" \
-    --source 9e8da31bd4425d1da38da3dfae0e3e232c0f61a2
+    --source bc15518edb033fca0322f102c0616a4fcc552fb2
 "$PY" scripts/check_native_gateway.py --hermes "$CLI" --app "$APP" \
     --activation-from "$PACKAGES/release" --plugin "$PACKAGES/candidate"
 ```
@@ -148,8 +148,14 @@ moves the saved packages back. It compares every installed file's SHA-256
 with the package before starting either service, ignoring Git metadata and
 Python cache files. It never restores the profile data from a snapshot.
 
-The run on Linux used Hermes `2785c352a15684e0a0c4c16790c4dd5d2ce31bcf`
-and the app helpers at `cc81ec34`. The two processes signed in separately
+Two runs on Linux used Hermes `2785c352a15684e0a0c4c16790c4dd5d2ce31bcf`.
+The initial pair was plugin `9e8da31b` and app probes at `cc81ec34`.
+The repeat used plugin `bc15518e` (package tree
+`77fbb69f791fa0a1e6a901170bb237a3356aaf6f`) and app probes at `17d174c8`.
+The latest repeat's first setup attempt correctly refused a reference
+directory containing test helpers. Extracting the clean release with
+`git archive` as above restored the exact baseline. Results below matched
+on both completed runs. The two processes signed in separately
 with the same synthetic user in each generation. Each opened an authenticated
 WebSocket, checked the 53 registered tools and completed a new local
 model turn. Each read back all transcripts so far through the HTTP session
