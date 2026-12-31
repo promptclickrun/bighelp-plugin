@@ -97,6 +97,90 @@ the disposable profile and did not appear in the reply or stored messages.
 The legacy comparison is diagnostic. Do not change a person's dashboard
 session mode or disable isolation to get a green result.
 
+## Registration and delivery
+
+Repeated the legacy, gateway and Webapp commands above in sequence on
+`2785c352` with the `9e8da31b` export, using a fresh pair of profiles each
+time. The probe reads `native/context` and the public `plugins.manage` list
+before and after the turns. It prints only feature and tool names known to
+this checkout, counts of other names and fixed event categories. It discards
+the underlying log text. A host omitting the tool list is marked unreported.
+
+| Surface | Features, full / old client | Registered tools | Secure input | Simulated phones | Exit |
+| --- | --- | --- | --- | --- | --- |
+| Standalone, legacy | 82 / 64 | 53 | Saved, transcript clean | Both answered | 0 |
+| Standalone, gateway | 82 / 64 | 53 | Unavailable | Both reported `no_channel` | 1 |
+| Gateway Webapp | 82 / 64 | 53 | Unavailable | Both answered | 1 |
+
+The inventories stayed the same throughout each run. All three passed
+sign-in, profile and signed screen checks. Each logged middleware
+registration in the default profile. Neither gateway-backed run logged
+that event for the writer. No run reported a load timeout or discovery
+error. The earlier 68-feature result remains unexplained. The stable
+53-tool runs independently reproduce the delivery failures.
+
+## Service activation and rollback
+
+The activation probe needs the **two clean packages**, separate from the
+source checkout containing the probe. Run from the plugin repo using the
+disposable host and app variables above. The example uses the same release
+and export inputs as [the updater check](HERMES_SDK_UPGRADE.md), with both
+manifests left at 3.59.0.
+
+```bash
+set -o pipefail
+PACKAGES=$(mktemp -d)
+mkdir "$PACKAGES/release"
+git archive d6feff83969a669fd39f3bce7ec38fdc1163f828 | tar -x -C "$PACKAGES/release"
+"$PY" scripts/publish_release.py --export "$PACKAGES/candidate" \
+    --source 9e8da31bd4425d1da38da3dfae0e3e232c0f61a2
+"$PY" scripts/check_native_gateway.py --hermes "$CLI" --app "$APP" \
+    --activation-from "$PACKAGES/release" --plugin "$PACKAGES/candidate"
+```
+
+Each generation starts `hermes gateway run --quiet --sessions-only` with a
+loopback Webapp, then `hermes serve --isolated --skip-build` on a second
+loopback port. The signed dashboard must report a ready gateway relay with
+no local sockets. The probe stops only those foreground child processes
+with Ctrl+C, dashboard first. After both exit, it moves each profile's
+installed package to a backup and copies the candidate. For rollback it
+moves the saved packages back. It compares every installed file's SHA-256
+with the package before starting either service, ignoring Git metadata and
+Python cache files. It never restores the profile data from a snapshot.
+
+The run on Linux used Hermes `2785c352a15684e0a0c4c16790c4dd5d2ce31bcf`
+and the app helpers at `cc81ec34`. The two processes signed in separately
+with the same synthetic user in each generation. Each opened an authenticated
+WebSocket, checked the 53 registered tools and completed a new local
+model turn. Each read back all transcripts so far through the HTTP session
+API. Counts below are cumulative at the end of each generation.
+
+| Installed package | Fresh runtimes | Full / old client | Screen header offered | App-state revision | Transcripts | Dashboard / gateway stop |
+| --- | --- | --- | --- | --- | --- | --- |
+| Released 3.59.0, 137 files | 1, 2 | 80 / 64 | No | 1 | 2 | 0 / 0 |
+| Candidate, 139 files | 3, 4 | 82 / 64 | Yes | 2 | 4 | 0 / 0 |
+| Restored backups, 137 files | 5, 6 | 80 / 64 | No | 3 | 6 | 0 / 0 |
+
+The activation run exited 0. The restored release read the candidate's
+app-state revision and both of its transcripts, then wrote a new revision
+and two more chats. Runtime numbers are ordinals. The probe rejects reused runtime IDs and
+checks the actual `computer-screen/observe` response on both services.
+Every read must preserve both boards including the writer's promoted idea
+and read flag, separate SOUL contents and distinct notification key IDs.
+The gateway reads the previous app state before writing a new revision.
+The dashboard checks that revision. No messaging bots or periodic cron
+jobs run. This covers planned foreground stops and cold starts. System
+service managers, live hot reload, token continuity, iOS and automatic
+restart by the updater are outside this test.
+
+The current host exposes two additional features on this candidate,
+`native-project-git-read-v1` and `native-voice-catalog-v1`. They move
+`native-device-permission-request-v1` and `native-marketplace-v1` outside
+the capped first 64. Both remain in the full response. In the app history,
+`dbcd2773` introduced the full feature header alongside permission requests.
+Its descendant `38613609` added the marketplace. A search of Swift sources
+at `81133018`, the parent of `dbcd2773`, found neither displaced label.
+
 ## Computer Screen
 
 The new app and plugin negotiate `X-Bighelp-Screen-Ticket` through
@@ -174,8 +258,8 @@ delivery and lock-screen presentation remain unverified.
 
 ## Mac acceptance still required
 
-This Linux environment has no Xcode, Swift compiler, CoreSimulator or Apple
-URLSession runtime. Parsing Swift source does not establish a build. On a Mac
+This Linux environment has no Xcode, CoreSimulator or Apple URLSession
+runtime. Linux Swift checks cannot establish an Apple build. On a Mac
 with a dedicated disposable simulator and the test target dependencies ready,
 run from the app checkout. Use one derived-data directory per worktree.
 
