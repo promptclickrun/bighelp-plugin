@@ -97,6 +97,8 @@ class ChannelAlertTests(unittest.TestCase):
         self.add_session("imsg-1", "imsg")
         self.rules(ONLY_BIGHELP)
         for session in ("imsg-1", "chat-1"):
+            # Both sessions qualify for approvals, so the channel is the only filter.
+            self.service.subscribe(self.grant_id, "default", session, True)
             self.service._queue_event("default", session, "turn-q", "clarification.required",
                                       event_key="tool:call_1", content_text="Which day works?")
             self.service._queue_event("default", session, "turn-q", "approval.required",

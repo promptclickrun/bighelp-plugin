@@ -174,7 +174,7 @@ class WorkspaceArtifactRouteTests(unittest.TestCase):
         sys.modules.pop("tui_gateway.server", None)
 
     def test_without_terminal_cwd_the_agent_files_are_where_hermes_runs_its_chats(self):
-        outside = tempfile.TemporaryDirectory(prefix="loopdy-launch-", dir="/private/tmp")
+        outside = tempfile.TemporaryDirectory(prefix="loopdy-launch-", dir="/private/tmp" if Path("/private/tmp").is_dir() else None)
         self.addCleanup(outside.cleanup)
         launch = Path(outside.name) / "launch"
         (launch / "projects").mkdir(parents=True)

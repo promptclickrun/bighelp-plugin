@@ -262,7 +262,14 @@ class NativeAPITests(unittest.TestCase):
         if "native-voice-v1" in expected and voice_history_available():
             expected.append("native-voice-history-v1")
         expected.append("native-goal-categories-v1")
-        self.assertEqual(value["features"], expected)
+        # A healthy host can exceed the original app's 64-entry limit. Verify both
+        # contracts and the common precondition without dropping any assertion.
+        self.assertEqual(value["features"], expected[:64])
+        full = self.client.get(PREFIX + "/context", headers={
+            "Authorization": "Bearer fixture-alice", "X-Bighelp-Features": "all"})
+        self.assertEqual(full.status_code, 200)
+        self.assertEqual(full.json(), {**value, "features": expected})
+        self.assertEqual(full.headers["etag"], result.headers["etag"])
         self.assertEqual(value["servingProfileId"], "default")
         self.assertEqual(result.headers["cache-control"], "no-store")
         self.assertRegex(result.headers["etag"], r'^"sha256:[0-9a-f]{64}"$')

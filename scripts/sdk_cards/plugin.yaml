@@ -1,0 +1,19 @@
+name: loopdy
+version: "0.0.0"
+description: Isolated Bighelp SDK card contract tests only. Never install on a real profile.
+requires_hermes: ">=1.1.0"
+provides_tools:
+  - bighelp_await_form_response
+  - bighelp_render_automation
+  - bighelp_render_chart
+  - bighelp_render_checklist
+  - bighelp_render_dashboard
+  - bighelp_render_form
+  - bighelp_render_list
+  - bighelp_render_metrics
+  - bighelp_render_selection
+  - bighelp_render_sports_game
+  - bighelp_render_stock_quote
+  - bighelp_render_summary
+  - bighelp_render_timeline
+  - bighelp_render_weather_forecast

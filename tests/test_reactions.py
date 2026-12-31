@@ -63,7 +63,10 @@ class ReactionSessionTests(unittest.TestCase):
         from hermes_state_registry import acquire, release_or_close
         database = acquire(self.home / "state.db")
         try:
-            return database.get_message_reactions(CHAT, self.row)
+            if hasattr(database, "get_message_reactions"):
+                return database.get_message_reactions(CHAT, self.row)
+            row = next(row for row in database.get_messages(CHAT) if row["id"] == self.row)
+            return row["display_metadata"]["reactions"]
         finally:
             release_or_close(database)
 
@@ -94,6 +97,11 @@ class ReactionSessionTests(unittest.TestCase):
             value = json.loads(contextvars.Context().run(run))
         self.assertTrue(value["success"], value)
         self.assertEqual([r["emoji"] for r in self._read_reactions()], ["👍"])
+
+    def test_other_session_and_assistant_rows_are_not_human_targets(self):
+        for session, row in ((CHAT, self.row + 1), ("other", self.row)):
+            answer = json.loads(reactions.react("👍", row, context={"session_id": session}))
+            self.assertEqual(answer["error"], "reaction_target_not_human")
 
     def test_no_session_anywhere_is_still_a_clear_error(self):
         value = json.loads(_blanked_turn(lambda: reactions.react("👍")))

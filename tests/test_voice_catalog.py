@@ -89,6 +89,7 @@ class VoiceCatalogTests(unittest.TestCase):
         self.agent("nova", "tts:\n  provider: chime\n  chime:\n    voice: Otto\n")
         # The same plugin, but a command provider of the same name wins, as in Hermes' own dispatch.
         self.agent("pip", "tts:\n  providers:\n    chime:\n      type: command\n      command: 'true'\n")
+        self.agent("direct", "tts:\n  chime:\n    command: 'true'\n")
         environment = patch.dict(os.environ, {"HERMES_HOME": str(self.root), "HOME": str(self.root)})
         environment.start()
         self.addCleanup(environment.stop)
@@ -117,6 +118,8 @@ class VoiceCatalogTests(unittest.TestCase):
                          "The default agent doesn't load this plugin")
         self.assertEqual(voice_catalog.catalog("pip", "chime"), {"provider": "chime", **empty},
                          "A command provider of the same name wins")
+        self.assertEqual(voice_catalog.catalog("direct", "chime"), {"provider": "chime", **empty},
+                         "The original command shorthand also wins")
         for name in ("edge", "elevenlabs", "openai", "nous", "nothing-here"):
             self.assertEqual(voice_catalog.catalog("nova", name), {"provider": name, **empty}, name)
         with self.assertRaises(LookupError):

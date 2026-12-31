@@ -6,9 +6,8 @@ answers the server's own password (VNC auth) itself. Nothing here reads or store
 
 - `status`: whether a VNC server answers on the port, from its 12-byte RFB banner.
 - `mint_ticket` / `redeem_ticket`: `computer-screen/observe` hands out a single-use ticket (30 s, at most
-  16 open). The WebSocket takes only a live ticket. Hermes' WebSocket gate for plugin sockets checks the
-  Host, Origin and peer and nothing else (HTTP middleware never sees an upgrade), so the ticket is the
-  credential, and it is only minted for a request that passed the dashboard's own sign-in.
+  16 open). It requires dashboard sign-in. Newer Hermes also authenticates the upgrade with a
+  separate credential. The screen ticket is never a substitute for Hermes authentication.
 - `bridge`: splices the accepted WebSocket and a TCP connection to the VNC server, as binary messages of at
   most 64 KB, like Hermes' own display bridge (`hermes_cli/web_routers/display.py`).
 
@@ -37,6 +36,7 @@ DEFAULT_PORT = 5900
 HOST = "127.0.0.1"
 PROBE_TIMEOUT_SECONDS = 1.0
 PROBE_CACHE_SECONDS = 2.0
+TICKET_HEADER = "X-Bighelp-Screen-Ticket"
 TICKET_SECONDS = 30.0
 MAX_TICKETS = 16
 MAX_BRIDGES = 4
@@ -184,13 +184,17 @@ async def _open_server() -> tuple[asyncio.StreamReader, asyncio.StreamWriter, by
 
 
 async def bridge(ws: WebSocket) -> None:
-    """The WebSocket route: a live ticket in the query, then raw RFB bytes both ways.
+    """The WebSocket route: one live screen credential, then raw RFB bytes both ways.
 
     The socket is accepted first so the app reads the close code: 1008 bad ticket, 1013 too many bridges,
     1011 no VNC server answers, 1003 a text message, 1000 when the VNC server ends.
     """
     await ws.accept()
-    if not redeem_ticket(ws.query_params.get("ticket", "")):
+    # New clients keep the proof out of URLs. Older clients send ?ticket=.
+    # Never accept two sources or fall back from a bad header to the query.
+    candidates = ws.headers.getlist(TICKET_HEADER) + ws.query_params.getlist("ticket")
+    if (len(candidates) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{43}", candidates[0])
+            or not redeem_ticket(candidates[0])):
         logger.info("computer screen: ticket refused")
         await _close(ws, status.WS_1008_POLICY_VIOLATION)
         return

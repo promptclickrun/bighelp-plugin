@@ -1,11 +1,12 @@
 """What an agent's background work did today, for the app's Today page. The agent's `state.db` is Hermes' own
-(its SessionDB and its `async_delegations` table), the notices of finished commands are written with Hermes'
-own `process_completion_display_text`, `processes.json` carries Hermes' checkpoint fields, and the cron ledger
+(its SessionDB and its `async_delegations` table), current command notices use Hermes' own
+`process_completion_display_text`, `processes.json` carries Hermes' checkpoint fields, and the cron ledger
 has Hermes' own schema. Owners are real processes: this one, one that ended, one whose PID was recycled.
 """
 from __future__ import annotations
 
 from contextlib import closing
+from importlib.util import find_spec
 import json
 import sqlite3
 from types import SimpleNamespace
@@ -30,9 +31,17 @@ def completed_event(delegation_id, status, *, summary=None, error=None, started=
             "completed_at": ended, "exit_reason": "completed"}
 
 
+def process_notices():
+    """Use the installed Hermes formatter for both the title and the full command notice."""
+    if find_spec("agent.completion_notices") is not None:
+        from agent.completion_notices import rendering
+        return rendering
+    from tools import process_registry_notifications
+    return process_registry_notifications
+
+
 def display_text(*events) -> str:
-    from tools.process_registry_notifications import process_completion_display_text
-    return process_completion_display_text(list(events))
+    return process_notices().process_completion_display_text(list(events))
 
 
 def exited(command, code=0, reason="exited"):
@@ -145,7 +154,9 @@ class AgentsTodayTests(unittest.TestCase):
         failed = self.notice(display_text(exited("./test-hotspot.sh", 1)), SINCE + 200)
         stopped = self.notice(display_text(exited("tail -f log", None, "killed")), SINCE + 300)
         lost = self.notice(display_text(exited("rsync big", None, "lost")), SINCE + 400)
-        no_start = self.notice(display_text(exited("./missing.sh", None, "failed_start")), SINCE + 500)
+        # Hermes 1.1 raises on launch failure. Older chats still contain this saved display text.
+        no_start = self.notice("Background Process Failed to Start: ./missing.sh", SINCE + 500)
+        missing = self.notice(display_text(exited("./missing.sh", 127)), SINCE + 501)
         batch = self.notice(display_text(exited("a"), exited("b"), exited("c")), SINCE + 600)
         long_one = self.notice(display_text(exited("echo " + "word " * 40)), SINCE + 700)
         yesterday = self.notice(display_text(exited("./old.sh")), SINCE - 60)
@@ -163,6 +174,7 @@ class AgentsTodayTests(unittest.TestCase):
             f"message:{stopped}": ("stopped", "tail -f log", None),
             f"message:{lost}": ("failed", "rsync big", None),
             f"message:{no_start}": ("failed", "./missing.sh", None),
+            f"message:{missing}": ("failed", "./missing.sh", "Exit 127"),
             f"message:{batch}": ("done", "3 commands", None),
             f"message:{long_one}": ("done", seen[f"message:{long_one}"][1], None),
         })

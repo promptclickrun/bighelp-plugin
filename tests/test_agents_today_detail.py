@@ -17,7 +17,7 @@ from loopdy_plugin import agents_activity, agents_background, agents_today, agen
 from test_agents_activity import (
     BOT_CHAT, Agent, gone_owner, hermes_available, live_owner, process_entry, route_client,
 )
-from test_agents_today import SINCE, completed_event, display_text, exited
+from test_agents_today import SINCE, completed_event, display_text, exited, process_notices
 from test_native_api import PREFIX
 
 T0 = SINCE + 100
@@ -29,9 +29,9 @@ def tool_call(call_id, name, **arguments):
 
 def completion_notice(command, code=0, output="", reason="exited", **more):
     """The text Hermes saves for a command that ended, from its own formatter."""
-    from tools.process_registry_notifications import format_process_notification
-    return format_process_notification({"type": "completion", "session_id": "proc_x", "command": command,
-                                        "exit_code": code, "completion_reason": reason, "output": output, **more})
+    return process_notices().format_process_notification({
+        "type": "completion", "session_id": "proc_x", "command": command,
+        "exit_code": code, "completion_reason": reason, "output": output, **more})
 
 
 @unittest.skipUnless(hermes_available(), "this Hermes has no session store")

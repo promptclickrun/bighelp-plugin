@@ -36,7 +36,7 @@ def sample(**changes) -> dict:
 
 class StoreTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(dir="/private/tmp")
+        self.folder = tempfile.TemporaryDirectory(dir="/private/tmp" if Path("/private/tmp").is_dir() else None)
         self.addCleanup(self.folder.cleanup)
         self.directory = Path(self.folder.name) / "plugin-data" / "loopdy" / "my-templates"
         self.clock = [1_792_000_000.0]
@@ -206,7 +206,7 @@ ETAG = '"sha256:' + "b" * 64 + '"'
 
 class RouteTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(dir="/private/tmp")
+        self.folder = tempfile.TemporaryDirectory(dir="/private/tmp" if Path("/private/tmp").is_dir() else None)
         self.addCleanup(self.folder.cleanup)
         self.directory = Path(self.folder.name) / "my-templates"
         self.features = ("native-context-v1", my_templates.CAPABILITY)

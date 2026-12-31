@@ -28,8 +28,10 @@ PROCESS_FEATURES = (
     "native-project-git-read-v1", "native-agent-templates-v1",
     "native-workspace-files-v1", "native-workspace-recent-v1", "native-workspace-hermes-home-v1",
     "native-workspace-files-agents-v1",
-    "native-host-restart-v1",
-    "native-provider-usage-v1", "native-provider-sign-in-v1", "native-workflows-v1", "native-workflows-edit-v1",
+    "native-agent-board-v1", "native-agent-board-feedback-v1", "native-agent-board-goal-categories-v1",
+    "native-agent-board-answers-v1", "native-agent-attachments-v1", "native-agent-media-v1",
+    "native-agent-board-files-v1", "native-host-restart-v1", "native-people-v1", "native-card-objects-v1",
+    "native-provider-usage-v1", "native-usage-activity-v1", "native-provider-sign-in-v1", "native-workflows-v1", "native-workflows-edit-v1",
     "native-workflows-parallel-v1", "native-workflows-delivery-v1", "native-workflows-outcomes-v1",
     "native-workflows-trigger-v1", "native-workflows-code-v1",
     "native-live-alerts-v1", "native-notification-quiet-hours-v1", "native-composio-v1",
@@ -109,62 +111,68 @@ class NativeStartupLoggingTests(unittest.TestCase):
         self.files = module("loopdy_plugin.workspace_artifacts", CAPABILITY=PROCESS_FEATURES[23],
                             RECENT_CAPABILITY=PROCESS_FEATURES[24], HERMES_HOME_CAPABILITY=PROCESS_FEATURES[25],
                             AGENTS_CAPABILITY=PROCESS_FEATURES[26], available=Mock(return_value=True))
-        self.restart = module("loopdy_plugin.host_restart", CAPABILITY=PROCESS_FEATURES[27],
+        self.restart = module("loopdy_plugin.host_restart", CAPABILITY=PROCESS_FEATURES[34],
                               available=Mock(return_value=True), release_locks_left_by_restart=Mock())
-        self.usage = module("loopdy_plugin.provider_usage", CAPABILITY=PROCESS_FEATURES[28],
+        self.usage = module("loopdy_plugin.provider_usage", CAPABILITY=PROCESS_FEATURES[37],
                             available=Mock(return_value=True))
-        self.sign_in = module("loopdy_plugin.provider_sign_in", CAPABILITY=PROCESS_FEATURES[29],
+        self.sign_in = module("loopdy_plugin.provider_sign_in", CAPABILITY=PROCESS_FEATURES[39],
                               available=Mock(return_value=True))
-        self.workflows = module("loopdy_plugin.workflow_api", CAPABILITY=PROCESS_FEATURES[30],
-                                EDIT_CAPABILITY=PROCESS_FEATURES[31], PARALLEL_CAPABILITY=PROCESS_FEATURES[32],
-                                DELIVERY_CAPABILITY=PROCESS_FEATURES[33], OUTCOMES_CAPABILITY=PROCESS_FEATURES[34],
-                                TRIGGER_CAPABILITY=PROCESS_FEATURES[35], CODE_CAPABILITY=PROCESS_FEATURES[36],
+        self.workflows = module("loopdy_plugin.workflow_api", CAPABILITY=PROCESS_FEATURES[40],
+                                EDIT_CAPABILITY=PROCESS_FEATURES[41], PARALLEL_CAPABILITY=PROCESS_FEATURES[42],
+                                DELIVERY_CAPABILITY=PROCESS_FEATURES[43], OUTCOMES_CAPABILITY=PROCESS_FEATURES[44],
+                                TRIGGER_CAPABILITY=PROCESS_FEATURES[45], CODE_CAPABILITY=PROCESS_FEATURES[46],
                                 probe=Mock(return_value=None), triggers_available=Mock(return_value=True),
                                 code_available=Mock(return_value=True))
-        self.live_alerts = module("loopdy_plugin.live_alerts", CAPABILITY=PROCESS_FEATURES[37],
+        self.live_alerts = module("loopdy_plugin.live_alerts", CAPABILITY=PROCESS_FEATURES[47],
                                   available=Mock(return_value=True))
-        self.quiet = module("loopdy_plugin.quiet_hours", CAPABILITY=PROCESS_FEATURES[38],
+        self.quiet = module("loopdy_plugin.quiet_hours", CAPABILITY=PROCESS_FEATURES[48],
                             available=Mock(return_value=True))
-        self.composio = module("loopdy_plugin.composio", CAPABILITY=PROCESS_FEATURES[39],
+        self.composio = module("loopdy_plugin.composio", CAPABILITY=PROCESS_FEATURES[49],
                                available=Mock(return_value=True))
-        self.agent_talk = module("loopdy_plugin.agent_talk", CAPABILITY=PROCESS_FEATURES[40],
+        self.agent_talk = module("loopdy_plugin.agent_talk", CAPABILITY=PROCESS_FEATURES[50],
                                  available=Mock(return_value=True))
-        self.chat_activity = module("loopdy_plugin.chat_activity", CAPABILITY=PROCESS_FEATURES[41],
+        self.chat_activity = module("loopdy_plugin.chat_activity", CAPABILITY=PROCESS_FEATURES[51],
                                     available=Mock(return_value=True))
-        self.agents_activity = module("loopdy_plugin.agents_activity", CAPABILITY=PROCESS_FEATURES[42],
+        self.agents_activity = module("loopdy_plugin.agents_activity", CAPABILITY=PROCESS_FEATURES[52],
                                       available=Mock(return_value=True))
-        self.team = module("loopdy_plugin.team", CAPABILITY=PROCESS_FEATURES[43],
+        self.team = module("loopdy_plugin.team", CAPABILITY=PROCESS_FEATURES[53],
                            available=Mock(return_value=True), register=Mock())
-        self.my_templates = module("loopdy_plugin.my_templates", CAPABILITY=PROCESS_FEATURES[44],
+        self.my_templates = module("loopdy_plugin.my_templates", CAPABILITY=PROCESS_FEATURES[54],
                                    available=Mock(return_value=True))
-        self.plugin_links = module("loopdy_plugin.plugin_links", CAPABILITY=PROCESS_FEATURES[45],
+        self.plugin_links = module("loopdy_plugin.plugin_links", CAPABILITY=PROCESS_FEATURES[55],
                                    available=Mock(return_value=True))
-        self.image_drafts = module("loopdy_plugin.image_drafts", CAPABILITY=PROCESS_FEATURES[46],
+        self.image_drafts = module("loopdy_plugin.image_drafts", CAPABILITY=PROCESS_FEATURES[56],
                                    available=Mock(return_value=True), register=Mock())
-        self.telemetry = module("loopdy_plugin.host_telemetry", CAPABILITY=PROCESS_FEATURES[47],
+        self.telemetry = module("loopdy_plugin.host_telemetry", CAPABILITY=PROCESS_FEATURES[57],
                                 available=Mock(return_value=True), register=Mock())
-        self.bot_chat = module("loopdy_plugin.bot_chat", CAPABILITY=PROCESS_FEATURES[48],
+        self.bot_chat = module("loopdy_plugin.bot_chat", CAPABILITY=PROCESS_FEATURES[58],
                                available=Mock(return_value=True))
-        self.voice_catalog = module("loopdy_plugin.voice_catalog", CAPABILITY=PROCESS_FEATURES[49],
+        self.voice_catalog = module("loopdy_plugin.voice_catalog", CAPABILITY=PROCESS_FEATURES[59],
                                     available=Mock(return_value=True))
-        self.skills_import = module("loopdy_plugin.native_skills_import", CAPABILITY=PROCESS_FEATURES[50],
+        self.skills_import = module("loopdy_plugin.native_skills_import", CAPABILITY=PROCESS_FEATURES[60],
                                     available=Mock(return_value=True))
-        self.vault_link = module("loopdy_plugin.vault_link", CAPABILITY=PROCESS_FEATURES[51],
+        self.vault_link = module("loopdy_plugin.vault_link", CAPABILITY=PROCESS_FEATURES[61],
                                  available=Mock(return_value=True))
-        self.uploads = module("loopdy_plugin.native_uploads", CAPABILITY=PROCESS_FEATURES[54],
+        self.uploads = module("loopdy_plugin.native_uploads", CAPABILITY=PROCESS_FEATURES[64],
+                              SMALL_PIECES_CAPABILITY="native-uploads-small-pieces-v1",
                               available=Mock(return_value=True))
-        self.marketplace = module("loopdy_plugin.marketplace", CAPABILITY=PROCESS_FEATURES[55],
+        self.marketplace = module("loopdy_plugin.marketplace", CAPABILITY=PROCESS_FEATURES[65],
                                   available=Mock(return_value=True))
-        self.core_files = module("loopdy_plugin.core_files", CAPABILITY=PROCESS_FEATURES[56],
-                                 CHAT_CAPABILITY=PROCESS_FEATURES[57], available=Mock(return_value=True))
-        self.app_state = module("loopdy_plugin.app_state", CAPABILITY=PROCESS_FEATURES[58],
+        self.core_files = module("loopdy_plugin.core_files", CAPABILITY=PROCESS_FEATURES[66],
+                                 CHAT_CAPABILITY=PROCESS_FEATURES[67], available=Mock(return_value=True))
+        self.app_state = module("loopdy_plugin.app_state", CAPABILITY=PROCESS_FEATURES[68],
                                 available=Mock(return_value=True))
-        self.agents_background = module("loopdy_plugin.agents_background", CAPABILITY=PROCESS_FEATURES[61],
+        self.agents_background = module("loopdy_plugin.agents_background", CAPABILITY=PROCESS_FEATURES[72],
                                         available=Mock(return_value=True))
-        self.agents_today = module("loopdy_plugin.agents_today", CAPABILITY=PROCESS_FEATURES[62],
-                                   DETAIL_CAPABILITY=PROCESS_FEATURES[63],
+        self.agents_today = module("loopdy_plugin.agents_today", CAPABILITY=PROCESS_FEATURES[73],
+                                   DETAIL_CAPABILITY=PROCESS_FEATURES[74],
                                    available=Mock(return_value=True))
-        self.spaces = module("loopdy_plugin.spaces", CAPABILITY=PROCESS_FEATURES[-1],
+        from loopdy_plugin import (agent_board, agent_deliveries, browser_previews, chat_live, goal_categories,
+                                   html_apps, native_attachments, people, usage_activity, voice_history)
+        self.probes = [self.stack.enter_context(patch.object(component, "available", return_value=True))
+                       for component in (agent_board, agent_deliveries, browser_previews, chat_live, goal_categories,
+                                         html_apps, native_attachments, people, usage_activity, voice_history)]
+        self.spaces = module("loopdy_plugin.spaces", CAPABILITY="native-spaces-v1",
                              available=Mock(return_value=True))
         modules = [self.constants, self.profiles, self.device, self.room, self.git,
                    self.templates, self.files, self.restart, self.usage, self.sign_in, self.workflows,
@@ -238,19 +246,22 @@ class NativeStartupLoggingTests(unittest.TestCase):
         self.app_state.available.return_value = False
         self.agents_background.available.return_value = False
         self.agents_today.available.return_value = False
+        self.spaces.available.return_value = False
+        for probe in self.probes:
+            probe.return_value = False
         with self.assertLogs(LOG, level="INFO") as logs:
             native_context.log_native_feature_startup("research")
         # The computer screen relay needs nothing of the host but a socket, so it is never skipped.
-        expected = PROCESS_FEATURES[:2] + PROCESS_FEATURES[-1:]
+        expected = PROCESS_FEATURES[:2] + ("native-computer-screen-v1",)
         self.assertEqual(self.logged_features(logs.records), expected)
         self.assertEqual(native_context.native_context(self.request()).features, expected)
-        for feature in PROCESS_FEATURES[2:-1]:
+        for feature in set(PROCESS_FEATURES) - set(expected):
             self.assert_warning(logs.records, feature)
 
     def test_optional_import_failures_match_context_and_warn(self):
         missing = {
             "hermes_cli.profiles": ("native-card-templates-v1", "native-voice-v1", "native-voice-gemini-v1",
-                                    "native-voice-context-v1"),
+                                    "native-voice-context-v1", "native-voice-history-v1"),
             "loopdy_plugin.native_device_tools": ("native-device-tools-v1", "native-device-location-v1",
                                                   "native-device-appearance-v1", *PROCESS_FEATURES[7:18]),
             "loopdy_plugin.agent_templates": ("native-agent-templates-v1",),
@@ -278,7 +289,8 @@ class NativeStartupLoggingTests(unittest.TestCase):
         expected = tuple(feature for feature in PROCESS_FEATURES
                          if feature not in ("serving-profile-v1", "native-device-tools-v1",
                                             "native-device-location-v1", "native-device-appearance-v1",
-                                            *PROCESS_FEATURES[7:18]))
+                                            *PROCESS_FEATURES[7:18], "native-agent-attachments-v1",
+                                            "native-agent-media-v1", "native-agent-board-files-v1"))
         self.assertEqual(self.logged_features(logs.records), expected)
         self.assertEqual(context.features, expected)
         self.assertIsNone(context.serving_profile_id)
@@ -396,6 +408,8 @@ class NativeStartupLoggingTests(unittest.TestCase):
         self.room.register_room_activity.side_effect = register_room
         managed = Mock()
         self.stack.enter_context(patch.dict(sys.modules, {
+            "loopdy_plugin.spaces_tools": module("loopdy_plugin.spaces_tools", register=Mock()),
+            "loopdy_plugin.notify_tool": module("loopdy_plugin.notify_tool", register=Mock()),
             "loopdy_plugin.managed_notifications": module(
                 "loopdy_plugin.managed_notifications", get_managed_notifications=lambda: managed),
             "hermes_cli.plugins": module("hermes_cli.plugins", VALID_HOOKS=set()),

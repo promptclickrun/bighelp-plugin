@@ -114,7 +114,7 @@ class AgentTemplateTests(unittest.TestCase):
 
     def test_without_terminal_cwd_templates_live_where_hermes_runs_the_agent(self):
         self.config.write_text(json.dumps({"model": "fixture-model"}))
-        outside = tempfile.TemporaryDirectory(prefix="loopdy-launch-", dir="/private/tmp")
+        outside = tempfile.TemporaryDirectory(prefix="loopdy-launch-", dir="/private/tmp" if Path("/private/tmp").is_dir() else None)
         self.addCleanup(outside.cleanup)
         launch = Path(outside.name)
         self.launched_in(launch)

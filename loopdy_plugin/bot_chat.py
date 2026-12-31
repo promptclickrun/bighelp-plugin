@@ -18,7 +18,7 @@ or made twice. The request ID comes from the app's idempotency key, so a retry g
 from __future__ import annotations
 
 import asyncio
-from contextlib import ExitStack, closing
+from contextlib import ExitStack
 import logging
 from pathlib import Path
 import re
@@ -51,10 +51,10 @@ def available() -> bool:
         from hermes_cli.gateway_client import GatewayClientError, connect_gateway  # noqa: F401
         from hermes_cli.gateway_runtime import attachable, ensure_gateway_runtime  # noqa: F401
         from hermes_cli.profiles import get_profile_dir, profile_exists  # noqa: F401
-        from hermes_state import SessionDB  # noqa: F401
+        from .session_state import supports_chat_lookup
+        return supports_chat_lookup()
     except Exception:
         return False
-    return True
 
 
 def request_id(idempotency_key: str) -> str:
@@ -63,11 +63,11 @@ def request_id(idempotency_key: str) -> str:
 
 def _existing(home: Path, request: str) -> dict | None:
     """The chat holding the title in the agent's own history (read-only), as the route answers it."""
-    from hermes_state import SessionDB
+    from .session_state import session_reader
     path = home / "state.db"
     if not path.is_file():
         return None
-    with closing(SessionDB(db_path=path, read_only=True)) as db:
+    with session_reader(path) as db:
         row = db.get_session_by_title(TITLE)
         if not row or not isinstance(row.get("id"), str) or not SESSION_ID.fullmatch(row["id"]):
             return None
@@ -78,6 +78,8 @@ def _existing(home: Path, request: str) -> dict | None:
 def _made_by(db, session_id: str, request: str) -> bool:
     """Whether Hermes made this chat for this request: its creation receipt names the request ID."""
     try:
+        if hasattr(db, "creation_request"):
+            return db.creation_request(session_id) == request
         from hermes_state_local import local_receipt
         return local_receipt(db, session_id).get("request_id") == request
     except Exception:

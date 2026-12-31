@@ -18,6 +18,8 @@ import unittest
 import uuid
 from unittest.mock import patch
 
+from session_writes import acquire_turn, release_turn
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -101,12 +103,18 @@ class Agent:
                                tool_name=tool[1] if tool else None)
 
     def turn(self, session_id, *, pid=None, platform="bighelp"):
-        holder = f"pid={pid or os.getpid()}:turn=t-{session_id[-6:]}:platform={platform}"
-        assert self.db.try_acquire_session_turn_lease(session_id, holder)
+        try:
+            from process_identity import holder_namespace_token
+        except ImportError:
+            namespace = ""
+        else:
+            namespace = holder_namespace_token()
+        holder = f"pid={pid or os.getpid()}{namespace}:turn=t-{session_id[-6:]}:platform={platform}"
+        assert acquire_turn(self.home, self.db, session_id, holder)
         return holder
 
     def end_turn(self, session_id, holder):
-        self.db.release_session_turn_lease(session_id, holder)
+        release_turn(self.home, self.db, session_id, holder)
 
     def write(self, sql, params=()):
         with closing(sqlite3.connect(self.home / "state.db")) as db:
@@ -229,14 +237,14 @@ class AgentsActivityTests(unittest.TestCase):
         self.nova.chat(QUERY_CHAT, source="cli")
         self.nova.say(QUERY_CHAT, "user", "Summarize the release notes.")
         self.nova.say(QUERY_CHAT, "assistant", tool=("call_3", "read_file"))
-        self.nova.turn(QUERY_CHAT, pid=process.pid, platform="cli")
+        query = self.nova.turn(QUERY_CHAT, pid=process.pid, platform="cli")
         self.assertEqual(self.states("nova"), {"nova": ("working", "read_file")})
 
-        self.nova.end_turn(QUERY_CHAT, f"pid={process.pid}:turn=t-{QUERY_CHAT[-6:]}:platform=cli")
+        self.nova.end_turn(QUERY_CHAT, query)
         self.nova.chat(OTHER_CHAT, source="telegram")
-        self.nova.turn(OTHER_CHAT, platform="telegram")
+        other = self.nova.turn(OTHER_CHAT, platform="telegram")
         self.assertEqual(self.states("nova"), {"nova": ("idle", None)}, "A messaging app's chat isn't the Bot Chat")
-        self.nova.end_turn(OTHER_CHAT, f"pid={os.getpid()}:turn=t-{OTHER_CHAT[-6:]}:platform=telegram")
+        self.nova.end_turn(OTHER_CHAT, other)
         self.nova.db.create_session("20261021_093000_e3e3e3", "bighelp")
         self.nova.turn("20261021_093000_e3e3e3")
         self.assertEqual(self.states("nova"), {"nova": ("idle", None)}, "The app's other chats don't count")

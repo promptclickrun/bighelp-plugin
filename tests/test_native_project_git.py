@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from hermes_state import SessionDB
+from session_writes import hide_session
 from hermes_cli import projects_db
 from loopdy_plugin import native_project_git, native_context
 from loopdy_plugin.workspace_git import WorkspaceGitService
@@ -154,20 +155,20 @@ class NativeProjectGitTests(unittest.TestCase):
         db = SessionDB(db_path=self.home / "state.db")
         try:
             db.set_session_title(SESSION, "Bot Chat")
-            db.set_session_hidden(SESSION, True)
+            hide_session(self.home, db, SESSION)
             self.assertEqual(self.call("status").status_code, 200)
             db.end_session(SESSION, "compression")
             db.create_session("canonical-middle", "cli", cwd=str(self.root), profile_name="default",
                               parent_session_id=SESSION)
-            db.set_session_hidden("canonical-middle", True)
+            hide_session(self.home, db, "canonical-middle")
             db.end_session("canonical-middle", "compression")
             db.create_session("canonical-tip", "cli", cwd=str(self.root), profile_name="default",
                               parent_session_id="canonical-middle")
-            db.set_session_hidden("canonical-tip", True)
+            hide_session(self.home, db, "canonical-tip")
             self.assertEqual(self.call("status", {"sessionId": "canonical-tip"}).status_code, 200)
             self.assertEqual(self.call("status", {"sessionId": "canonical-middle"}).status_code, 404)
             db.create_session("unrelated-hidden", "cli", cwd=str(self.root), profile_name="default")
-            db.set_session_hidden("unrelated-hidden", True)
+            hide_session(self.home, db, "unrelated-hidden")
             self.assertEqual(self.call("status", {"sessionId": "unrelated-hidden"}).status_code, 404)
             for source in ("bot_room", "tool", "subagent", "worker"):
                 db.create_session("internal-" + source, source, cwd=str(self.root), profile_name="default")
@@ -283,7 +284,7 @@ class NativeProjectGitTests(unittest.TestCase):
         db = SessionDB(db_path=self.home / "state.db")
         try:
             db.set_session_title(SESSION, "Bot Chat")
-            db.set_session_hidden(SESSION, True)
+            hide_session(self.home, db, SESSION)
         finally:
             db.close()
         for update in ({"source": "bot_room"}, {"model_config": '{"room_plumbing":true}'},
@@ -320,6 +321,7 @@ import os,sys
 from pathlib import Path
 from fastapi.testclient import TestClient
 from hermes_state import SessionDB
+from session_writes import hide_session
 from hermes_cli import projects_db
 from hermes_cli.web_server import app
 from hermes_cli.dashboard_auth.registry import register_provider
@@ -336,7 +338,7 @@ git(root,"commit","-m","Fixture")
 db=SessionDB(db_path=home/"state.db")
 db.create_session(SESSION,"cli",cwd=str(root),profile_name="default")
 db.set_session_title(SESSION,"Bot Chat")
-db.set_session_hidden(SESSION,True)
+hide_session(home, db, SESSION)
 db.close()
 with projects_db.connect_closing() as connection:
  project=projects_db.create_project(connection,name="Fixture",folders=[str(root)],primary_path=str(root))

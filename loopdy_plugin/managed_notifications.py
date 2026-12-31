@@ -127,6 +127,13 @@ def _short_turn_ids(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def _relay_turn(turn_id: str, session_id: str) -> str:
+    """Older Hermes includes the session ID in the turn. Keep it local, as with long IDs."""
+    if session_id and session_id in turn_id:
+        return "turn." + hashlib.sha256(turn_id.encode()).hexdigest()
+    return turn_id
+
+
 def _identifier(value: Any, pattern: re.Pattern = _ID) -> str:
     if not isinstance(value, str) or pattern.fullmatch(value) is None:
         raise ManagedNotificationError("notification_coordinate_invalid", 400)
@@ -1387,7 +1394,8 @@ class ManagedNotifications:
                     reference = session_reference(profile, link)
                 # End to end: only the enrolled phone can read the name, text and avatar.
                 raw = self._sealed_event(db, grant["grantId"], recipient["public_key"], event_id=event_id,
-                    event_type=event_type, session_reference=reference, turn_id=turn_id, occurred_at=now,
+                    event_type=event_type, session_reference=reference,
+                    turn_id=_relay_turn(turn_id, session_id), occurred_at=now,
                     title=agent_name, text=content_text, avatar=avatar)
                 db.execute("INSERT INTO events VALUES(?,?,?,?)",
                            (event_id, grant["grantId"], canonical_json_bytes(detail).decode(), now))
@@ -1940,6 +1948,33 @@ class ManagedNotifications:
         except (ValueError, OSError, sqlite3.Error):
             logger.warning("Managed notification immediate send unavailable; the sender retries")
 
+    def _queued_event(self, row) -> tuple[str, bytes]:
+        """Check the sealed event against its local journal entry before signing a retry."""
+        event = json.loads(row["raw"])
+        if not isinstance(event, dict) or event.get("version") != 3:
+            raise ValueError("notification_event_invalid")
+        with self._db() as db:
+            detail = db.execute("SELECT detail_json FROM events WHERE event_id=? AND grant_id=?",
+                                (row["intent_id"], row["grant_id"])).fetchone()
+        local = json.loads(detail["detail_json"]) if detail else None
+        kind, sealed = event.get("eventType"), event.get("sealed")
+        if (not isinstance(local, dict) or not isinstance(sealed, dict)
+                or not isinstance(kind, str) or kind not in _EVENT_TYPES or local.get("eventType") != kind
+                or any(part.get("eventId") != row["intent_id"] for part in (event, sealed, local))
+                or sealed.get("grantId") != row["grant_id"] or event.get("sessionReference") != row["session_ref"]):
+            raise ValueError("notification_event_invalid")
+        profile = _identifier(local.get("profile"), _PROFILE)
+        session, turn = _identifier(local.get("sessionId")), _identifier(local.get("turnId"))
+        # A scheduled alert can link to a job or chat instead of the run's own session.
+        if not kind.startswith("scheduled.") and session_reference(profile, session) != row["session_ref"]:
+            raise ValueError("notification_event_invalid")
+        # Older v3 alerts may still carry a raw turn containing the session ID.
+        # Keep the persisted row intact for the approval ownership check.
+        alias = _relay_turn(turn, session)
+        if event.get("turnId") not in (turn, alias):
+            raise ValueError("notification_event_invalid")
+        return kind, canonical_json_bytes({**event, "turnId": alias})
+
     def _send_row(self, row):
         now = int(self.clock())
         with self._db() as db:
@@ -1952,17 +1987,24 @@ class ManagedNotifications:
                 db.execute("UPDATE pending SET state='quiet' WHERE intent_id=? AND state='sending'", (row["intent_id"],))
                 db.execute("UPDATE approval_attention SET state='retired',reason='quiet_hours' WHERE event_id=? AND state='pending'", (row["intent_id"],))
             return
-        if row["path"] == "/events" and json.loads(bytes(row["raw"])).get("version") != 3:
-            # An unsealed alert queued by an older plugin before the update: never send it.
-            with self._db() as db:
-                db.execute("UPDATE pending SET state='failed' WHERE intent_id=? AND state='sending'", (row["intent_id"],))
-                db.execute("UPDATE approval_attention SET state='retired',reason='send_failed' WHERE event_id=? AND state='pending'", (row["intent_id"],))
-            return
-        kind, started = _alert_kind(row), time.monotonic()
+        if row["path"] == "/events":
+            try:
+                kind, raw = self._queued_event(row)
+            except (ValueError, TypeError, RecursionError):
+                # Never send an unsealed or inconsistent alert. A missing local
+                # record says nothing about the phone's grant at the relay.
+                with self._db() as db:
+                    db.execute("UPDATE pending SET state='failed' WHERE intent_id=? AND state='sending'", (row["intent_id"],))
+                    db.execute("UPDATE approval_attention SET state='retired',reason='send_failed' WHERE event_id=? AND state='pending'", (row["intent_id"],))
+                return
+        else:
+            kind = "wake" if row["path"] == _SIGN_IN_WAKE_PATH else "liveactivity"
+            raw = bytes(row["raw"])
+        started = time.monotonic()
         try:
-            approval = row["path"] == "/events" and json.loads(bytes(row["raw"])).get("eventType") == _APPROVAL_EVENT
-            result = self._request("POST", row["grant_id"], row["path"], bytes(row["raw"]),
-                                   before_transport=(lambda: self._approval_transport_ready(row)) if approval else None)
+            result = self._request("POST", row["grant_id"], row["path"], raw,
+                                   before_transport=(lambda: self._approval_transport_ready(row))
+                                   if kind == _APPROVAL_EVENT else None)
             if result.get("status") not in ("accepted", "duplicate") or not isinstance(result.get("deliveryId"), str):
                 raise ManagedNotificationError("notification_delivery_unconfirmed", 503)
         except ManagedNotificationError as error:
@@ -2001,17 +2043,6 @@ class ManagedNotifications:
             db.execute("UPDATE pending SET state='accepted' WHERE intent_id=? AND state='sending'", (row["intent_id"],))
             if row["activity_id"] and json.loads(bytes(row["raw"])).get("phase") in ("completed", "failed"):
                 db.execute("UPDATE activities SET state='terminal_accepted' WHERE activity_id=? AND state='terminal_pending'", (row["activity_id"],))
-
-def _alert_kind(row) -> str:
-    """The kind of a queued send for host telemetry: an alert's event type, a wake or a Live Activity update."""
-    if row["path"] == "/events":
-        try:
-            value = json.loads(bytes(row["raw"])).get("eventType")
-        except ValueError:
-            return ""
-        return value if isinstance(value, str) else ""
-    return "wake" if row["path"] == _SIGN_IN_WAKE_PATH else "liveactivity"
-
 
 _instances: dict[str, ManagedNotifications] = {}
 _instances_lock = threading.Lock()

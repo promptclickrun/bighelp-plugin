@@ -358,6 +358,11 @@ BuzzKit only see a placeholder such as "New reply", the event type, the time and
 notification extension checks the signature against the host key it pinned at setup, decrypts, and shows the
 same title, text and picture as before.
 
+Some Hermes versions put the stored chat ID inside the turn ID. For these turns, the relay envelope
+uses the same `turn.` plus SHA-256 alias as a long turn ID. This applies to queued alerts from earlier
+versions too. The local event detail, approval matching and work snapshot retain the original coordinate.
+A routing alias can still link retries of an event.
+
 A sealed alert must fit one push, so its envelope is capped at 2,300 bytes; very long text is shortened. The
 format is in [`sealed_alerts.py`](../loopdy_plugin/sealed_alerts.py), and
 `fixtures/contracts/sealed-alert-v2-vector.json` is shared with the app's tests.
