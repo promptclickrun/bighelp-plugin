@@ -24,7 +24,8 @@ These are upgrade checks for the legacy package. SDK qualification is still open
 * Loader refusal can come too late. On 0.21.1 and 0.21.2, Doctor rejected a synthetic
   plugin requiring Hermes 99.0.0. The stock installer still replaced a compatible
   installation of that plugin on disk and returned success. This was a CLI test with
-  `--no-enable`. The native socket uses its own request and requires independent testing.
+  `--no-enable`. The separate [native installer checks](HERMES_SDK_MIGRATION.md#app-installer-and-rollback)
+  also reproduced an unsafe replacement on both older hosts, including activation.
 * An unknown running version can make the gate ineffective. A tagless checkout of
   1.1.0 and a shallow main checkout both accepted the same future minimum in Doctor.
   Fetching the actual release tags and enough history to reach them restored refusal.
@@ -161,11 +162,11 @@ services from clean packages. It does not restart a running gateway from this wo
 ## Exercising the released command and its worker
 
 Use the same prepared checkouts in a disposable Linux container without a systemd
-user manager. Omit `"$cache"` on 0.21.1.
+user manager. Omit `"$cache"` on 0.21.x. Select the source from the table below.
 
 ```sh
 "$python" scripts/check_upgrade.py "$host" "$cache" --cli-release \
-  --source 9e8da31bd4425d1da38da3dfae0e3e232c0f61a2
+  --source "$candidate"
 ```
 
 This mode installs 3.59.0 with the real repository identifier and exact release
@@ -183,11 +184,19 @@ advertises the corresponding branch commits as remote tag references without
 writing tags. Git performs the clone, fetch, checkout and revision verification.
 The host still controls scanner policy, Doctor, enablement and replacement.
 
-| Host | Prerelease | Incompatible stable | Compatible stable |
-| --- | --- | --- | --- |
-| 0.21.1 | Failed safely | Blocked | Installed, restart required |
-| 1.1.0 | Failed safely | Blocked | Installed, restart required |
-| main | Failed safely | Blocked | Installed, restart required |
+| Host | Candidate | Prerelease | Incompatible stable | Compatible stable |
+| --- | --- | --- | --- | --- |
+| 0.21.1 | `9e8da31b` | Failed safely | Blocked | Installed, restart required |
+| 0.21.2 | `bc15518e` | Failed safely | Blocked | Installed, restart required |
+| 1.1.0 | `9e8da31b` | Failed safely | Blocked | Installed, restart required |
+| 1.1.2 | `bc15518e` | Failed safely | Blocked | Installed, restart required |
+| main | `9e8da31b` | Failed safely | Blocked | Installed, restart required |
+
+The later candidate is `bc15518edb033fca0322f102c0616a4fcc552fb2` with
+package tree `77fbb69f791fa0a1e6a901170bb237a3356aaf6f`. Only notification
+retry handling changed from `9e8da31b`. The table reports separate runs
+of the actual command and detached worker. It does not fill the unverified
+cells in the earlier direct worker matrix.
 
 The prerelease has a numeric tag and `prerelease=true` to exercise the flag
 itself. The incompatible fixture is a temporary 3.59.2 with

@@ -161,12 +161,14 @@ The scripts print the temporary commit IDs. No tags or releases are created.
 | --- | --- | --- |
 | Resolver on builds 191, 214 and 250 | Rejected drafts, flagged prereleases, an unflagged RC suffix, a missing ref and malformed Git packets. Resolved lightweight and annotated tags. Equal and newer rows did not qualify for an update. | Passed in compiled source. No signed app run. |
 | First run on 0.21.1 | The exact unforced request for incompatible 3.59.2 installed and enabled the advertised commit on an empty host. | **Failed.** |
+| Compatible first run on 0.21.1 | Build 250's request installed the final 3.59.1 fixture in 6.61 s. After restart the dashboard offered 77 features, 64 without the header. Settings then replaced it with 3.59.2 in 12.35 s, dropping to 63 after restart. Restoring 3.59.1 recovered the original features and data. | **Failed admission.** No client timeout. |
 | First run on 1.1.0 | On an empty host, a direct unforced request for the incompatible final-package fixture returned code 5026 in 0.88 seconds. No plugin appeared and the entire config stayed unchanged. | Passed refusal and readback. |
+| Compatible first run on 1.1.0 | Repeated with the Swift sources at `17d174c8` and `--fresh --restart`. The unforced final candidate installed in 38.30 seconds. The dashboard reported 65 features before restart and 82 after, with 64 for the older client in each case. The incompatible replacement was refused in 0.57 seconds. | Host admission and activation verified. Apple UI open. |
 | Settings on 0.21.1 and 0.21.2 | Both installed 3.59.1, then incorrectly accepted 3.59.2. The old dashboard still served 3.59.1 until restart, then reported 3.59.2. Restored 3.59.0 and both profile snapshots. | **Failed.** 0.21.2 reproduced with the exact repository identifier. Full feature counts after each restart were 79, 80, 63 and 79. |
 | Settings on 1.1.0 and 1.1.2 | The original requests installed 3.59.1. The running dashboard initially reported 3.59.0. After restart the candidate reported 82 features with the header and 64 without. Both hosts refused 3.59.2 with code 5026 for the host floor. They served 3.59.1 through another restart. Restoring only the package brought back 3.59.0 with both profiles unchanged. | Passed for installation and cold rollback. Timing and Apple recovery are separate gates. |
 | Settings on main | Installed 3.59.1. Refused 3.59.2 with code 5026 for the host floor. The pin and enabled state survived. The restarted dashboard served 3.59.1 and rollback served 3.59.0. | Partial. See config and transport controls below. |
 | File activation and rollback on main | [Six new runtime IDs](HERMES_SDK_GATEWAY.md#service-activation-and-rollback), six signed chat turns, 53 tools, old and full feature lists, distinct profile identities, app-state revisions 1, 2 and 3. | Passed by cold start with exact packages. The real app restart action remains open. |
-| Actual CLI on 0.21.1, 1.1.0 and main | The released worker refused a prerelease and incompatible stable before replacement. It installed 3.59.1, backed up 3.59.0 and reported restart required. | Passed through installation. No automatic activation claim. |
+| Actual CLI on all five | The released worker refused a prerelease and incompatible stable before replacement. It installed 3.59.1, backed up 3.59.0 and reported restart required. 0.21.2 and 1.1.2 used the final package. The other three used `9e8da31b`. | All 15 outcomes matched through installation. No automatic activation claim. |
 | Apple UI and signed distributions | The [Mac handoff](HERMES_SDK_APP_RELEASE.md#mac-handoff) includes the simulator, controlled responses, both buttons, independent service health, reconnect, data, expected refusals and recovery. | **Unverified.** Linux has no Apple SDK or simulator. The existing UI probe stops at Later. |
 
 In early 0.21.1, 0.21.2 and main replacement runs the driver verified the
@@ -198,6 +200,13 @@ package then served 3.59.0 with identical data and configuration.
 A late readback does not qualify actual app recovery. Require
 an operation receipt or reconnect and verify the requested installation
 without automatically resubmitting the mutation.
+
+With fewer competing suites, installing the baseline still took 53.72 seconds.
+The same 3.59.1 contents (temporary commit `5beda10b59e0db422de5fd3d5d90bea3261110a0`)
+installed in 26.30 seconds and the incompatible request was refused in
+1.06 seconds. The first timeout still fails the run. These are local test
+timings with a prepared dependency cache. They do not predict user hardware,
+network, proxy or Apple application behavior.
 
 ## Minimal host changes for review
 
@@ -386,3 +395,11 @@ sections, macOS paths, the launchd lifecycle and a real per-user runtime
 directory. The runs also emitted unclosed SQLite resource warnings. These
 are incomplete gates. Use a disposable checkout, an offline wheel cache in
 the install fixture and the normal foreground unittest command above.
+
+For the last production revision `bc15518e` the entire main-host repeat
+discovered 2,579 cases and finished in 819.496 seconds with 2,564 passes,
+the same 15 skips and no failures or errors. The two new cases exercise
+malformed or inconsistent notification queues. Both 1.1 releases ran
+the 246-case follow-up on this production module. The full 2,579-case
+suite on those two releases remains unverified. No production SDK entry,
+signed Apple build or release qualification follows from the legacy results.
