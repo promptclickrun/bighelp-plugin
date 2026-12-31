@@ -36,6 +36,7 @@ DEFAULT_PORT = 5900
 HOST = "127.0.0.1"
 PROBE_TIMEOUT_SECONDS = 1.0
 PROBE_CACHE_SECONDS = 2.0
+TICKET_HEADER = "X-Bighelp-Screen-Ticket"
 TICKET_SECONDS = 30.0
 MAX_TICKETS = 16
 MAX_BRIDGES = 4
@@ -183,17 +184,17 @@ async def _open_server() -> tuple[asyncio.StreamReader, asyncio.StreamWriter, by
 
 
 async def bridge(ws: WebSocket) -> None:
-    """The WebSocket route: a live ticket in the query, then raw RFB bytes both ways.
+    """The WebSocket route: one live screen credential, then raw RFB bytes both ways.
 
     The socket is accepted first so the app reads the close code: 1008 bad ticket, 1013 too many bridges,
     1011 no VNC server answers, 1003 a text message, 1000 when the VNC server ends.
     """
     await ws.accept()
-    # Hermes can consume its own "ticket" before routing. Never try a second
-    # credential after a bad, empty or ambiguous Bighelp ticket.
-    key = "screen_ticket" if "screen_ticket" in ws.query_params else "ticket"
-    candidates = ws.query_params.getlist(key)
-    if len(candidates) != 1 or not redeem_ticket(candidates[0]):
+    # New clients keep the proof out of URLs. Older clients send ?ticket=.
+    # Never accept two sources or fall back from a bad header to the query.
+    candidates = ws.headers.getlist(TICKET_HEADER) + ws.query_params.getlist("ticket")
+    if (len(candidates) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{43}", candidates[0])
+            or not redeem_ticket(candidates[0])):
         logger.info("computer screen: ticket refused")
         await _close(ws, status.WS_1008_POLICY_VIOLATION)
         return

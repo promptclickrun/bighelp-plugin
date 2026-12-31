@@ -933,7 +933,7 @@ def _computer_screen_observe() -> dict | None:
     if not computer_screen.status_value()["available"]:
         return None
     return {"ticket": computer_screen.mint_ticket(), "path": computer_screen.SOCKET_PATH,
-            "ticketQuery": "screen_ticket"}
+            "ticketHeader": computer_screen.TICKET_HEADER}
 
 
 @router.post("/computer-screen/observe")

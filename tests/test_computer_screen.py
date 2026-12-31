@@ -190,8 +190,8 @@ class RouteTests(ComputerScreenTestCase):
             result = self.call("observe")
         self.assertEqual(result.status_code, 200, result.text)
         value = result.json()
-        self.assertEqual(set(value), {"ticket", "path", "ticketQuery"})
-        self.assertEqual(value["ticketQuery"], "screen_ticket")
+        self.assertEqual(set(value), {"ticket", "path", "ticketHeader"})
+        self.assertEqual(value["ticketHeader"], "X-Bighelp-Screen-Ticket")
         self.assertEqual(value["path"], "/api/plugins/loopdy/native/computer-screen/ws")
         self.assertRegex(value["ticket"], r"^[A-Za-z0-9_-]{43}$")
         self.assertTrue(computer_screen.redeem_ticket(value["ticket"]))
@@ -241,15 +241,32 @@ class BridgeTests(ComputerScreenTestCase):
                     received += chunk
                 self.assertEqual(received, payload)
 
-    def test_a_screen_ticket_cannot_be_replaced_by_a_second_credential(self):
+    def test_a_screen_header_is_spent_once_without_url_credentials(self):
         with server_on():
             screen = computer_screen.mint_ticket()
-            for query in ("screen_ticket=bad", "screen_ticket=", f"screen_ticket=bad&screen_ticket={screen}",
-                          f"ticket={screen}"):
-                with self.client.websocket_connect(f"{self.url(screen)}&{query}") as ws:
-                    self.assertEqual(ws.receive()["code"], 1008)
-            with self.client.websocket_connect(f"{SOCKET}?screen_ticket={screen}") as ws:
+            headers = {"X-Bighelp-Screen-Ticket": screen}
+            with self.client.websocket_connect(SOCKET, headers=headers) as ws:
                 self.assertEqual(ws.receive_bytes(), BANNER)
+            with self.client.websocket_connect(SOCKET, headers=headers) as ws:
+                self.assertEqual(ws.receive()["code"], 1008)
+            with self.client.websocket_connect(self.url(screen)) as ws:
+                self.assertEqual(ws.receive()["code"], 1008)
+
+    def test_ambiguous_or_invalid_headers_never_downgrade_to_a_query_ticket(self):
+        with server_on():
+            screen = computer_screen.mint_ticket()
+            name = "X-Bighelp-Screen-Ticket"
+            for url, headers in (
+                (self.url(screen), {name: "bad"}),
+                (self.url(screen), {name: ""}),
+                (self.url(screen), {name: screen}),
+                (self.url(screen) + "&ticket=bad", {}),
+                (SOCKET, {name: screen + ", " + screen}),
+                (SOCKET, {name: "bad", name.lower(): screen}),
+            ):
+                with self.client.websocket_connect(url, headers=headers) as ws:
+                    self.assertEqual(ws.receive()["code"], 1008)
+            self.assertTrue(computer_screen.redeem_ticket(screen))
 
     def test_a_ticket_opens_one_socket_only(self):
         with server_on():
@@ -365,12 +382,13 @@ class HermesPluginSocketGateTests(ComputerScreenTestCase):
                     self.fail("The plugin's ticket is not a sign-in credential")
             self.assertEqual(refusal.exception.code, 4401)
             session = mint_ticket(user_id="fixture", provider="password")
-            url = f"{SOCKET}?ticket={session}&screen_ticket={screen}"
-            with self.client.websocket_connect(url, headers=headers) as ws:
+            protocols = ["hermes-gateway-v1", "hermes-gateway-ticket." + session]
+            headers["X-Bighelp-Screen-Ticket"] = screen
+            with self.client.websocket_connect(SOCKET, headers=headers, subprotocols=protocols) as ws:
                 self.assertEqual(ws.receive_bytes(), BANNER)
             self.assertFalse(computer_screen.redeem_ticket(screen))
             with self.assertRaises(WebSocketDisconnect):
-                with self.client.websocket_connect(url, headers=headers):
+                with self.client.websocket_connect(SOCKET, headers=headers, subprotocols=protocols):
                     self.fail("A spent session ticket must not reach the route")
 
     def test_a_foreign_host_or_origin_never_reaches_the_route(self):
