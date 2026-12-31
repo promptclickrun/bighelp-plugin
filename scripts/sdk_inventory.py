@@ -230,6 +230,91 @@ HOST_MAP = {
 MODULE_MAP = {name: mapping for mapping, names in HOST_MAP.items() for name in names.split()}
 
 
+TOOL_BOUNDARIES = {
+    "Exercised in the isolated SDK package":
+        "await_form_response render_automation render_chart render_checklist render_dashboard render_form "
+        "render_list render_metrics render_selection render_sports_game render_stock_quote render_summary "
+        "render_timeline render_weather_forecast",
+    "Profile store and turn ownership": "board people",
+    "Authorized catalog and template operations":
+        "catalog_login submit_catalog_template templates_create_agent templates_fill templates_get templates_search",
+    "Session ownership and app confirmation": "draft_contact draft_event offer_photo_action",
+    "Owned jobs, file grants and action approval": "draft_space space_settings update_space workflows",
+    "Stored UI scope, action authorization and provenance":
+        "get_card_template render_card render_card_template save_ui_template search_card_templates "
+        "show_app update_app_data",
+    "Owned transcript write": "react_to_message",
+    "Host secret prompt": "request_secure_input",
+    "Grant, recipient and delivery binding": "send_notification",
+    "Owned browser tab and media": "show_browser_result",
+}
+TOOL_MAP = {"bighelp_" + name: gate for gate, names in TOOL_BOUNDARIES.items() for name in names.split()}
+
+
+# Each link locates a legacy regression suite, not an assertion of SDK or UI acceptance.
+FEATURE_BOUNDARIES = (
+    ("native_api", "Authenticated principal and profile delegation", "context"),
+    ("saved_card_templates", "Profile storage and template authorization", "card-templates"),
+    ("native_voice", "Delegated live session", "voice voice-context"),
+    ("native_device_tools", "Owner lease, permission and gateway handoff",
+     "device-tools device-location device-appearance device-contacts device-photos device-geofences "
+     "device-alarms device-music device-focus device-shortcuts device-navigation"),
+    ("native_device_tools_agents", "Agent and deadline binding", "device-tools-agents device-tools-wait"),
+    ("native_device_permission_request", "Interactive permission", "device-permission-request"),
+    ("room_activity", "Membership and ordered events", "room-activity room-typing room-peer-typing"),
+    ("native_project_git", "Scoped project handle", "project-git-read"),
+    ("agent_templates", "Approved profile creation", "agent-templates"),
+    ("workspace_artifacts", "Path and profile grants",
+     "workspace-files workspace-recent workspace-hermes-home workspace-files-agents"),
+    ("agent_board", "Scoped store and revisions",
+     "agent-board agent-board-feedback agent-board-goal-categories agent-board-answers goal-categories"),
+    ("native_attachments", "Authorized media handles", "agent-attachments agent-media agent-board-files"),
+    ("host_restart", "Host restart consent and receipt", "host-restart"),
+    ("people", "Scoped store and ownership", "people"),
+    ("card_objects", "Owned object references", "card-objects"),
+    ("provider_usage", "Partial account windows", "provider-usage"),
+    ("usage_activity", "Authorized session usage", "usage-activity"),
+    ("provider_sign_in", "Host sign-in operation", "provider-sign-in"),
+    ("workflow_api", "Owned jobs and approved actions", "workflows workflows-edit workflows-trigger"),
+    ("workflow_parallel", "Worker ownership", "workflows-parallel"),
+    ("workflow_delivery", "Bound recipients", "workflows-delivery"),
+    ("workflow_outcomes", "Structured completion", "workflows-outcomes"),
+    ("workflow_code", "Host review and sandbox", "workflows-code"),
+    ("live_alerts", "Ordered events and delivery", "live-alerts"),
+    ("quiet_hours", "Recipient preferences", "notification-quiet-hours"),
+    ("composio", "Host connection grant", "composio"),
+    ("agent_talk", "Owned conversation", "agent-talk"),
+    ("chat_activity", "Active turn ownership", "chat-activity"),
+    ("agents_activity", "Activity snapshot and worker status", "agents-activity agents-background"),
+    ("team", "Member authorization", "team"),
+    ("my_templates", "Scoped template store", "my-templates"),
+    ("plugin_links", "Authorized discovery and linking", "agent-plugin-links"),
+    ("image_drafts", "Owned media and drafts", "image-drafts"),
+    ("host_telemetry", "Opt-out and redaction", "host-telemetry"),
+    ("bot_chat", "Hidden chat creation and receipts", "bot-chat"),
+    ("voice_catalog", "Speech provider catalog", "voice-catalog"),
+    ("native_skills_import", "Host-scanned installation", "skills-import"),
+    ("vault_link", "Host vault operation", "vault-link"),
+    ("gemini_live", "Delegated live session", "voice-gemini"),
+    ("native_uploads", "Bounded uploads and policy", "uploads uploads-small-pieces"),
+    ("marketplace", "Authorized discovery and installation", "marketplace"),
+    ("core_files", "Workspace grants and chat ownership", "core-files core-files-chat"),
+    ("app_state", "Scoped state and revisions", "app-state"),
+    ("html_apps_api", "App origin, policy and stored data", "html-apps html-products"),
+    ("browser_previews", "Browser ownership and transformation order", "browser-previews"),
+    ("agents_today", "Profile activity snapshots", "agents-today"),
+    ("agents_today_detail", "Detailed owned activity", "agents-today-detail"),
+    ("computer_screen", "Socket admission and dual grants", "computer-screen"),
+    ("agent_deliveries", "Recipient-bound delivery receipts", "agent-deliveries"),
+    ("chat_live", "Durable event cursor", "chat-live"),
+    ("spaces_api", "Scoped assets and approved schedules", "spaces"),
+    ("voice_history", "Atomic transcript append", "voice-history"),
+)
+FEATURE_MAP = {f"native-{name}-v1": (test, gate)
+               for test, gate, names in FEATURE_BOUNDARIES for name in names.split()}
+FEATURE_MAP["serving-profile-v1"] = ("native_api", "Verified process identity")
+
+
 def markdown(report):
     """A compact companion to the full machine-readable declarations and source positions."""
     lines = ["# Bighelp registration inventory", "",
@@ -239,10 +324,13 @@ def markdown(report):
              "A matching name alone does not establish equivalent behavior.", "",
              "## Tools", "",
              "The JSON contains every schema and its full SHA-256. The table shows the first 16 hex "
-             "digits of each digest over sorted compact JSON. The historical toolset alias is `loopdy`.", "",
-             "| Tool | Toolset | Async | Schema SHA-256 prefix |", "| --- | --- | --- | --- |"]
+             "digits of each digest over sorted compact JSON. The historical toolset alias is `loopdy`. "
+             "All need `Plugin.tool`. Only rows marked exercised have SDK declaration checks.", "",
+             "| Tool | Toolset | Async | Schema SHA-256 prefix | SDK evidence or outstanding gate |",
+             "| --- | --- | --- | --- | --- |"]
     for name, tool in sorted(report["tools"].items()):
-        lines.append(f'| `{name}` | `{tool["toolset"]}` | {tool["is_async"]} | `{tool["schema_sha256"][:16]}` |')
+        gate = "Phone lease and host policy" if name.startswith("iphone_") else TOOL_MAP[name]
+        lines.append(f'| `{name}` | `{tool["toolset"]}` | {tool["is_async"]} | `{tool["schema_sha256"][:16]}` | {gate} |')
     lines += ["", "## Observers and wrappers", "",
               "Repeated names are separate registrations. The old `pre_tool_call` branch becomes "
               "`tool.observe_call` where a host lacks the request wrapper.", "",
@@ -270,8 +358,17 @@ def markdown(report):
               f"The disposable registration process reported {len(features)} features. "
               f"Older clients receive up to {report['legacy_limit']}. The full set depends on the host, "
               "listener, profile, available services and registration lifecycle. The deterministic "
-              "all-services fixture also covers capabilities absent here.", "", "~~~text", *features, "~~~",
-              "", "### Routes", "", "Paths are relative to `/api/plugins/loopdy`. "
+              "all-services fixture also covers capabilities absent here. Every row needs authenticated "
+              "`DashboardServices` delegation. The linked test is a legacy regression starting point. "
+              "No row has completed SDK and native app qualification.", "",
+              "| Advertised feature | Remaining boundary | Legacy suite |", "| --- | --- | --- |"]
+    for name in features:
+        test, gate = FEATURE_MAP[name]
+        filename = f"test_{test}.py"
+        if not (ROOT / "tests" / filename).is_file():
+            raise ValueError(f"Missing regression suite for {name}")
+        lines.append(f"| `{name}` | {gate} | [{test}](../tests/{filename}) |")
+    lines += ["", "### Routes", "", "Paths are relative to `/api/plugins/loopdy`. "
               "Preserve these paths and verbs through the dashboard router, including its WebSocket.",
               "", "~~~text", *report["routes"], "~~~"]
     imports = report["imports"]

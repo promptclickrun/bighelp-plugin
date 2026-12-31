@@ -4,63 +4,63 @@ Generated with `scripts/sdk_inventory.py` on the Hermes main revision in the [mi
 
 ## Tools
 
-The JSON contains every schema and its full SHA-256. The table shows the first 16 hex digits of each digest over sorted compact JSON. The historical toolset alias is `loopdy`.
+The JSON contains every schema and its full SHA-256. The table shows the first 16 hex digits of each digest over sorted compact JSON. The historical toolset alias is `loopdy`. All need `Plugin.tool`. Only rows marked exercised have SDK declaration checks.
 
-| Tool | Toolset | Async | Schema SHA-256 prefix |
-| --- | --- | --- | --- |
-| `bighelp_await_form_response` | `bighelp` | False | `ecba5c5d20fb11a6` |
-| `bighelp_board` | `bighelp` | False | `29f98c822bf7ec3b` |
-| `bighelp_catalog_login` | `bighelp_templates` | False | `dd8636e32aa07e63` |
-| `bighelp_draft_contact` | `bighelp` | False | `c6c33c92d6acba0d` |
-| `bighelp_draft_event` | `bighelp` | False | `14c7ea3c54e18447` |
-| `bighelp_draft_space` | `bighelp` | False | `4511da3f84e24b7d` |
-| `bighelp_get_card_template` | `bighelp` | False | `5cb920738c632bac` |
-| `bighelp_offer_photo_action` | `bighelp` | False | `ce99e4e362580c4c` |
-| `bighelp_people` | `bighelp` | False | `7028e5427a66ac62` |
-| `bighelp_react_to_message` | `bighelp` | False | `66f08bb397ffb6f4` |
-| `bighelp_render_automation` | `bighelp` | False | `63a4e701f10736aa` |
-| `bighelp_render_card` | `bighelp` | False | `a7f76779592ab35f` |
-| `bighelp_render_card_template` | `bighelp` | False | `cd5f36c0b54d4b81` |
-| `bighelp_render_chart` | `bighelp` | False | `569e49454abc6728` |
-| `bighelp_render_checklist` | `bighelp` | False | `5f0f36722bf91159` |
-| `bighelp_render_dashboard` | `bighelp` | False | `0bc3c9ccf535efcd` |
-| `bighelp_render_form` | `bighelp` | False | `202835890ec97756` |
-| `bighelp_render_list` | `bighelp` | False | `97d3ef7740ca805e` |
-| `bighelp_render_metrics` | `bighelp` | False | `6d7e0c94f0a5fb6d` |
-| `bighelp_render_selection` | `bighelp` | False | `d4ab16151d007c97` |
-| `bighelp_render_sports_game` | `bighelp` | False | `bb1d539f9b3f5836` |
-| `bighelp_render_stock_quote` | `bighelp` | False | `1c8e7e2870007cba` |
-| `bighelp_render_summary` | `bighelp` | False | `5b22ec7703e660c1` |
-| `bighelp_render_timeline` | `bighelp` | False | `28de0c1c1309a1e6` |
-| `bighelp_render_weather_forecast` | `bighelp` | False | `93f57ca7e89e5ced` |
-| `bighelp_request_secure_input` | `bighelp` | False | `abd818c8b4e27eef` |
-| `bighelp_save_ui_template` | `bighelp` | False | `4dc89839c8881c5d` |
-| `bighelp_search_card_templates` | `bighelp` | False | `55e87a7006726a32` |
-| `bighelp_send_notification` | `bighelp` | False | `06598279fbce6046` |
-| `bighelp_show_app` | `bighelp` | False | `4d3b3f4c624ce5c4` |
-| `bighelp_show_browser_result` | `bighelp` | False | `a282ed295fe8272c` |
-| `bighelp_space_settings` | `bighelp` | False | `d00c0dd3162cf089` |
-| `bighelp_submit_catalog_template` | `bighelp_templates` | False | `b94e926c773f0ce0` |
-| `bighelp_templates_create_agent` | `bighelp_templates` | False | `9758580b55aa3d66` |
-| `bighelp_templates_fill` | `bighelp_templates` | False | `3543e2c13658ca68` |
-| `bighelp_templates_get` | `bighelp_templates` | False | `6a15bcecbd98f47b` |
-| `bighelp_templates_search` | `bighelp_templates` | False | `346f2e1056d2a639` |
-| `bighelp_update_app_data` | `bighelp` | False | `01bebfcc32927690` |
-| `bighelp_update_space` | `bighelp` | False | `dc12366dfbfe88bd` |
-| `bighelp_workflows` | `bighelp_workflows` | False | `612cea171565d283` |
-| `iphone_alarms` | `bighelp` | True | `c08f1a29fd5f9fc4` |
-| `iphone_appearance` | `bighelp` | True | `cee846c001930a1a` |
-| `iphone_calendar` | `bighelp` | True | `856a1fb37dbce7b0` |
-| `iphone_contacts` | `bighelp` | True | `5384fde357f441a0` |
-| `iphone_focus` | `bighelp` | True | `241726c859d9a8c5` |
-| `iphone_geofences` | `bighelp` | True | `987cf693fe658c2f` |
-| `iphone_health` | `bighelp` | True | `e1cb6dfbb593bf97` |
-| `iphone_location` | `bighelp` | True | `ae11d80139765596` |
-| `iphone_music` | `bighelp` | True | `99a55ddeb2eab3c0` |
-| `iphone_navigation` | `bighelp` | True | `fbe087b64be0b6a8` |
-| `iphone_photos` | `bighelp` | True | `8c62a60546a88328` |
-| `iphone_reminders` | `bighelp` | True | `068dc2e178ebb27f` |
-| `iphone_shortcuts` | `bighelp` | True | `0dfa3bbc061b2909` |
+| Tool | Toolset | Async | Schema SHA-256 prefix | SDK evidence or outstanding gate |
+| --- | --- | --- | --- | --- |
+| `bighelp_await_form_response` | `bighelp` | False | `ecba5c5d20fb11a6` | Exercised in the isolated SDK package |
+| `bighelp_board` | `bighelp` | False | `29f98c822bf7ec3b` | Profile store and turn ownership |
+| `bighelp_catalog_login` | `bighelp_templates` | False | `dd8636e32aa07e63` | Authorized catalog and template operations |
+| `bighelp_draft_contact` | `bighelp` | False | `c6c33c92d6acba0d` | Session ownership and app confirmation |
+| `bighelp_draft_event` | `bighelp` | False | `14c7ea3c54e18447` | Session ownership and app confirmation |
+| `bighelp_draft_space` | `bighelp` | False | `4511da3f84e24b7d` | Owned jobs, file grants and action approval |
+| `bighelp_get_card_template` | `bighelp` | False | `5cb920738c632bac` | Stored UI scope, action authorization and provenance |
+| `bighelp_offer_photo_action` | `bighelp` | False | `ce99e4e362580c4c` | Session ownership and app confirmation |
+| `bighelp_people` | `bighelp` | False | `7028e5427a66ac62` | Profile store and turn ownership |
+| `bighelp_react_to_message` | `bighelp` | False | `66f08bb397ffb6f4` | Owned transcript write |
+| `bighelp_render_automation` | `bighelp` | False | `63a4e701f10736aa` | Exercised in the isolated SDK package |
+| `bighelp_render_card` | `bighelp` | False | `a7f76779592ab35f` | Stored UI scope, action authorization and provenance |
+| `bighelp_render_card_template` | `bighelp` | False | `cd5f36c0b54d4b81` | Stored UI scope, action authorization and provenance |
+| `bighelp_render_chart` | `bighelp` | False | `569e49454abc6728` | Exercised in the isolated SDK package |
+| `bighelp_render_checklist` | `bighelp` | False | `5f0f36722bf91159` | Exercised in the isolated SDK package |
+| `bighelp_render_dashboard` | `bighelp` | False | `0bc3c9ccf535efcd` | Exercised in the isolated SDK package |
+| `bighelp_render_form` | `bighelp` | False | `202835890ec97756` | Exercised in the isolated SDK package |
+| `bighelp_render_list` | `bighelp` | False | `97d3ef7740ca805e` | Exercised in the isolated SDK package |
+| `bighelp_render_metrics` | `bighelp` | False | `6d7e0c94f0a5fb6d` | Exercised in the isolated SDK package |
+| `bighelp_render_selection` | `bighelp` | False | `d4ab16151d007c97` | Exercised in the isolated SDK package |
+| `bighelp_render_sports_game` | `bighelp` | False | `bb1d539f9b3f5836` | Exercised in the isolated SDK package |
+| `bighelp_render_stock_quote` | `bighelp` | False | `1c8e7e2870007cba` | Exercised in the isolated SDK package |
+| `bighelp_render_summary` | `bighelp` | False | `5b22ec7703e660c1` | Exercised in the isolated SDK package |
+| `bighelp_render_timeline` | `bighelp` | False | `28de0c1c1309a1e6` | Exercised in the isolated SDK package |
+| `bighelp_render_weather_forecast` | `bighelp` | False | `93f57ca7e89e5ced` | Exercised in the isolated SDK package |
+| `bighelp_request_secure_input` | `bighelp` | False | `abd818c8b4e27eef` | Host secret prompt |
+| `bighelp_save_ui_template` | `bighelp` | False | `4dc89839c8881c5d` | Stored UI scope, action authorization and provenance |
+| `bighelp_search_card_templates` | `bighelp` | False | `55e87a7006726a32` | Stored UI scope, action authorization and provenance |
+| `bighelp_send_notification` | `bighelp` | False | `06598279fbce6046` | Grant, recipient and delivery binding |
+| `bighelp_show_app` | `bighelp` | False | `4d3b3f4c624ce5c4` | Stored UI scope, action authorization and provenance |
+| `bighelp_show_browser_result` | `bighelp` | False | `a282ed295fe8272c` | Owned browser tab and media |
+| `bighelp_space_settings` | `bighelp` | False | `d00c0dd3162cf089` | Owned jobs, file grants and action approval |
+| `bighelp_submit_catalog_template` | `bighelp_templates` | False | `b94e926c773f0ce0` | Authorized catalog and template operations |
+| `bighelp_templates_create_agent` | `bighelp_templates` | False | `9758580b55aa3d66` | Authorized catalog and template operations |
+| `bighelp_templates_fill` | `bighelp_templates` | False | `3543e2c13658ca68` | Authorized catalog and template operations |
+| `bighelp_templates_get` | `bighelp_templates` | False | `6a15bcecbd98f47b` | Authorized catalog and template operations |
+| `bighelp_templates_search` | `bighelp_templates` | False | `346f2e1056d2a639` | Authorized catalog and template operations |
+| `bighelp_update_app_data` | `bighelp` | False | `01bebfcc32927690` | Stored UI scope, action authorization and provenance |
+| `bighelp_update_space` | `bighelp` | False | `dc12366dfbfe88bd` | Owned jobs, file grants and action approval |
+| `bighelp_workflows` | `bighelp_workflows` | False | `612cea171565d283` | Owned jobs, file grants and action approval |
+| `iphone_alarms` | `bighelp` | True | `c08f1a29fd5f9fc4` | Phone lease and host policy |
+| `iphone_appearance` | `bighelp` | True | `cee846c001930a1a` | Phone lease and host policy |
+| `iphone_calendar` | `bighelp` | True | `856a1fb37dbce7b0` | Phone lease and host policy |
+| `iphone_contacts` | `bighelp` | True | `5384fde357f441a0` | Phone lease and host policy |
+| `iphone_focus` | `bighelp` | True | `241726c859d9a8c5` | Phone lease and host policy |
+| `iphone_geofences` | `bighelp` | True | `987cf693fe658c2f` | Phone lease and host policy |
+| `iphone_health` | `bighelp` | True | `e1cb6dfbb593bf97` | Phone lease and host policy |
+| `iphone_location` | `bighelp` | True | `ae11d80139765596` | Phone lease and host policy |
+| `iphone_music` | `bighelp` | True | `99a55ddeb2eab3c0` | Phone lease and host policy |
+| `iphone_navigation` | `bighelp` | True | `fbe087b64be0b6a8` | Phone lease and host policy |
+| `iphone_photos` | `bighelp` | True | `8c62a60546a88328` | Phone lease and host policy |
+| `iphone_reminders` | `bighelp` | True | `068dc2e178ebb27f` | Phone lease and host policy |
+| `iphone_shortcuts` | `bighelp` | True | `0dfa3bbc061b2909` | Phone lease and host policy |
 
 ## Observers and wrappers
 
@@ -162,92 +162,92 @@ These calls consume host methods. `Plugin.rpc` declares a plugin method.
 
 ## Dashboard
 
-The disposable registration process reported 82 features. Older clients receive up to 64. The full set depends on the host, listener, profile, available services and registration lifecycle. The deterministic all-services fixture also covers capabilities absent here.
+The disposable registration process reported 82 features. Older clients receive up to 64. The full set depends on the host, listener, profile, available services and registration lifecycle. The deterministic all-services fixture also covers capabilities absent here. Every row needs authenticated `DashboardServices` delegation. The linked test is a legacy regression starting point. No row has completed SDK and native app qualification.
 
-~~~text
-native-context-v1
-serving-profile-v1
-native-card-templates-v1
-native-voice-v1
-native-device-tools-v1
-native-device-location-v1
-native-device-appearance-v1
-native-device-contacts-v1
-native-device-photos-v1
-native-device-geofences-v1
-native-device-alarms-v1
-native-device-music-v1
-native-device-focus-v1
-native-device-shortcuts-v1
-native-device-navigation-v1
-native-device-tools-agents-v1
-native-device-tools-wait-v1
-native-device-permission-request-v1
-native-room-activity-v1
-native-room-typing-v1
-native-room-peer-typing-v1
-native-project-git-read-v1
-native-agent-templates-v1
-native-workspace-files-v1
-native-workspace-recent-v1
-native-workspace-hermes-home-v1
-native-workspace-files-agents-v1
-native-agent-board-v1
-native-agent-board-feedback-v1
-native-agent-board-goal-categories-v1
-native-agent-board-answers-v1
-native-agent-attachments-v1
-native-agent-media-v1
-native-agent-board-files-v1
-native-host-restart-v1
-native-people-v1
-native-card-objects-v1
-native-provider-usage-v1
-native-usage-activity-v1
-native-provider-sign-in-v1
-native-workflows-v1
-native-workflows-edit-v1
-native-workflows-parallel-v1
-native-workflows-delivery-v1
-native-workflows-outcomes-v1
-native-workflows-trigger-v1
-native-workflows-code-v1
-native-live-alerts-v1
-native-notification-quiet-hours-v1
-native-composio-v1
-native-agent-talk-v1
-native-chat-activity-v1
-native-agents-activity-v1
-native-team-v1
-native-my-templates-v1
-native-agent-plugin-links-v1
-native-image-drafts-v1
-native-host-telemetry-v1
-native-bot-chat-v1
-native-voice-catalog-v1
-native-skills-import-v1
-native-vault-link-v1
-native-voice-gemini-v1
-native-voice-context-v1
-native-uploads-v1
-native-marketplace-v1
-native-core-files-v1
-native-core-files-chat-v1
-native-app-state-v1
-native-html-apps-v1
-native-html-products-v1
-native-browser-previews-v1
-native-agents-background-v1
-native-agents-today-v1
-native-agents-today-detail-v1
-native-computer-screen-v1
-native-uploads-small-pieces-v1
-native-agent-deliveries-v1
-native-chat-live-v1
-native-spaces-v1
-native-voice-history-v1
-native-goal-categories-v1
-~~~
+| Advertised feature | Remaining boundary | Legacy suite |
+| --- | --- | --- |
+| `native-context-v1` | Authenticated principal and profile delegation | [native_api](../tests/test_native_api.py) |
+| `serving-profile-v1` | Verified process identity | [native_api](../tests/test_native_api.py) |
+| `native-card-templates-v1` | Profile storage and template authorization | [saved_card_templates](../tests/test_saved_card_templates.py) |
+| `native-voice-v1` | Delegated live session | [native_voice](../tests/test_native_voice.py) |
+| `native-device-tools-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-location-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-appearance-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-contacts-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-photos-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-geofences-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-alarms-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-music-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-focus-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-shortcuts-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-navigation-v1` | Owner lease, permission and gateway handoff | [native_device_tools](../tests/test_native_device_tools.py) |
+| `native-device-tools-agents-v1` | Agent and deadline binding | [native_device_tools_agents](../tests/test_native_device_tools_agents.py) |
+| `native-device-tools-wait-v1` | Agent and deadline binding | [native_device_tools_agents](../tests/test_native_device_tools_agents.py) |
+| `native-device-permission-request-v1` | Interactive permission | [native_device_permission_request](../tests/test_native_device_permission_request.py) |
+| `native-room-activity-v1` | Membership and ordered events | [room_activity](../tests/test_room_activity.py) |
+| `native-room-typing-v1` | Membership and ordered events | [room_activity](../tests/test_room_activity.py) |
+| `native-room-peer-typing-v1` | Membership and ordered events | [room_activity](../tests/test_room_activity.py) |
+| `native-project-git-read-v1` | Scoped project handle | [native_project_git](../tests/test_native_project_git.py) |
+| `native-agent-templates-v1` | Approved profile creation | [agent_templates](../tests/test_agent_templates.py) |
+| `native-workspace-files-v1` | Path and profile grants | [workspace_artifacts](../tests/test_workspace_artifacts.py) |
+| `native-workspace-recent-v1` | Path and profile grants | [workspace_artifacts](../tests/test_workspace_artifacts.py) |
+| `native-workspace-hermes-home-v1` | Path and profile grants | [workspace_artifacts](../tests/test_workspace_artifacts.py) |
+| `native-workspace-files-agents-v1` | Path and profile grants | [workspace_artifacts](../tests/test_workspace_artifacts.py) |
+| `native-agent-board-v1` | Scoped store and revisions | [agent_board](../tests/test_agent_board.py) |
+| `native-agent-board-feedback-v1` | Scoped store and revisions | [agent_board](../tests/test_agent_board.py) |
+| `native-agent-board-goal-categories-v1` | Scoped store and revisions | [agent_board](../tests/test_agent_board.py) |
+| `native-agent-board-answers-v1` | Scoped store and revisions | [agent_board](../tests/test_agent_board.py) |
+| `native-agent-attachments-v1` | Authorized media handles | [native_attachments](../tests/test_native_attachments.py) |
+| `native-agent-media-v1` | Authorized media handles | [native_attachments](../tests/test_native_attachments.py) |
+| `native-agent-board-files-v1` | Authorized media handles | [native_attachments](../tests/test_native_attachments.py) |
+| `native-host-restart-v1` | Host restart consent and receipt | [host_restart](../tests/test_host_restart.py) |
+| `native-people-v1` | Scoped store and ownership | [people](../tests/test_people.py) |
+| `native-card-objects-v1` | Owned object references | [card_objects](../tests/test_card_objects.py) |
+| `native-provider-usage-v1` | Partial account windows | [provider_usage](../tests/test_provider_usage.py) |
+| `native-usage-activity-v1` | Authorized session usage | [usage_activity](../tests/test_usage_activity.py) |
+| `native-provider-sign-in-v1` | Host sign-in operation | [provider_sign_in](../tests/test_provider_sign_in.py) |
+| `native-workflows-v1` | Owned jobs and approved actions | [workflow_api](../tests/test_workflow_api.py) |
+| `native-workflows-edit-v1` | Owned jobs and approved actions | [workflow_api](../tests/test_workflow_api.py) |
+| `native-workflows-parallel-v1` | Worker ownership | [workflow_parallel](../tests/test_workflow_parallel.py) |
+| `native-workflows-delivery-v1` | Bound recipients | [workflow_delivery](../tests/test_workflow_delivery.py) |
+| `native-workflows-outcomes-v1` | Structured completion | [workflow_outcomes](../tests/test_workflow_outcomes.py) |
+| `native-workflows-trigger-v1` | Owned jobs and approved actions | [workflow_api](../tests/test_workflow_api.py) |
+| `native-workflows-code-v1` | Host review and sandbox | [workflow_code](../tests/test_workflow_code.py) |
+| `native-live-alerts-v1` | Ordered events and delivery | [live_alerts](../tests/test_live_alerts.py) |
+| `native-notification-quiet-hours-v1` | Recipient preferences | [quiet_hours](../tests/test_quiet_hours.py) |
+| `native-composio-v1` | Host connection grant | [composio](../tests/test_composio.py) |
+| `native-agent-talk-v1` | Owned conversation | [agent_talk](../tests/test_agent_talk.py) |
+| `native-chat-activity-v1` | Active turn ownership | [chat_activity](../tests/test_chat_activity.py) |
+| `native-agents-activity-v1` | Activity snapshot and worker status | [agents_activity](../tests/test_agents_activity.py) |
+| `native-team-v1` | Member authorization | [team](../tests/test_team.py) |
+| `native-my-templates-v1` | Scoped template store | [my_templates](../tests/test_my_templates.py) |
+| `native-agent-plugin-links-v1` | Authorized discovery and linking | [plugin_links](../tests/test_plugin_links.py) |
+| `native-image-drafts-v1` | Owned media and drafts | [image_drafts](../tests/test_image_drafts.py) |
+| `native-host-telemetry-v1` | Opt-out and redaction | [host_telemetry](../tests/test_host_telemetry.py) |
+| `native-bot-chat-v1` | Hidden chat creation and receipts | [bot_chat](../tests/test_bot_chat.py) |
+| `native-voice-catalog-v1` | Speech provider catalog | [voice_catalog](../tests/test_voice_catalog.py) |
+| `native-skills-import-v1` | Host-scanned installation | [native_skills_import](../tests/test_native_skills_import.py) |
+| `native-vault-link-v1` | Host vault operation | [vault_link](../tests/test_vault_link.py) |
+| `native-voice-gemini-v1` | Delegated live session | [gemini_live](../tests/test_gemini_live.py) |
+| `native-voice-context-v1` | Delegated live session | [native_voice](../tests/test_native_voice.py) |
+| `native-uploads-v1` | Bounded uploads and policy | [native_uploads](../tests/test_native_uploads.py) |
+| `native-marketplace-v1` | Authorized discovery and installation | [marketplace](../tests/test_marketplace.py) |
+| `native-core-files-v1` | Workspace grants and chat ownership | [core_files](../tests/test_core_files.py) |
+| `native-core-files-chat-v1` | Workspace grants and chat ownership | [core_files](../tests/test_core_files.py) |
+| `native-app-state-v1` | Scoped state and revisions | [app_state](../tests/test_app_state.py) |
+| `native-html-apps-v1` | App origin, policy and stored data | [html_apps_api](../tests/test_html_apps_api.py) |
+| `native-html-products-v1` | App origin, policy and stored data | [html_apps_api](../tests/test_html_apps_api.py) |
+| `native-browser-previews-v1` | Browser ownership and transformation order | [browser_previews](../tests/test_browser_previews.py) |
+| `native-agents-background-v1` | Activity snapshot and worker status | [agents_activity](../tests/test_agents_activity.py) |
+| `native-agents-today-v1` | Profile activity snapshots | [agents_today](../tests/test_agents_today.py) |
+| `native-agents-today-detail-v1` | Detailed owned activity | [agents_today_detail](../tests/test_agents_today_detail.py) |
+| `native-computer-screen-v1` | Socket admission and dual grants | [computer_screen](../tests/test_computer_screen.py) |
+| `native-uploads-small-pieces-v1` | Bounded uploads and policy | [native_uploads](../tests/test_native_uploads.py) |
+| `native-agent-deliveries-v1` | Recipient-bound delivery receipts | [agent_deliveries](../tests/test_agent_deliveries.py) |
+| `native-chat-live-v1` | Durable event cursor | [chat_live](../tests/test_chat_live.py) |
+| `native-spaces-v1` | Scoped assets and approved schedules | [spaces_api](../tests/test_spaces_api.py) |
+| `native-voice-history-v1` | Atomic transcript append | [voice_history](../tests/test_voice_history.py) |
+| `native-goal-categories-v1` | Scoped store and revisions | [agent_board](../tests/test_agent_board.py) |
 
 ### Routes
 
