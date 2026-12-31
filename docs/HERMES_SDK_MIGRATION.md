@@ -43,7 +43,8 @@ user's listener configuration or ship an SDK package that falls back to legacy c
 - [Native checks and app requirements](HERMES_SDK_GATEWAY.md) cover the
   [app draft](https://github.com/promptclickrun/bighelp/pull/1176).
   [OpenClaw evidence](HERMES_SDK_OPENCLAW.md) and [installer evidence](HERMES_SDK_UPGRADE.md)
-  are independent gates. No live service, external issue or release is part of these tests.
+  are independent gates. [Shipped client selection, readback and Mac steps](HERMES_SDK_APP_RELEASE.md)
+  cover the app paths separately. No live service, external issue or release is part of these tests.
 
 ## Version policy
 
@@ -130,6 +131,54 @@ uses a read-only lookup. The existing [usage reader](../loopdy_plugin/provider_u
 compares CLI and host account IDs locally and uses provider-specific credit fields.
 It cannot consume the public result unchanged. Treat an unknown account relation as
 unresolved. Never infer equality from a provider name or request raw credentials.
+
+## App installer and rollback
+
+**Do not offer a global stable requiring a higher host floor.** A single
+incompatible offer broke the working installation on both 0.21 hosts. Even
+after a cold restart the dashboard served the rejected-by-Doctor version.
+The fixture uses compatible Python code with a deliberately impossible
+minimum. A truly incompatible SDK import could leave the host without a
+working plugin. A client-side readback cannot prevent the write.
+
+Each case used disposable, tagged Hermes source at the [revisions above](#version-policy).
+The [app probe](../scripts/check_app_release.py) compiles the Swift resolver,
+list decoder, version comparison and parameter builder from Mac 2.6.106 build
+250 (`dd88b821`). It injects a controlled GitHub latest response and Git
+advertisement. GitHub returns one release, with no search through older
+versions. The driver uses the normal authenticated socket and
+`plugins.manage` in a temporary home. The [CLI probe](HERMES_SDK_UPGRADE.md#exercising-the-released-command-and-its-worker)
+instead starts the installed 3.59.0 update worker and reads update-status.
+Both keep the scanner, dependency manager and Doctor under host control.
+
+The baseline is `d6feff83` (3.59.0). On the packaged `9e8da31b` candidate
+only the disposable mirror changes the three embedded versions to 3.59.1
+for a forward update. The incompatible 3.59.2 adds `requires_hermes: ">=99.0.0"`.
+The scripts print the temporary commit IDs. No tags or releases are created.
+
+| Path | Observed behavior | Gate |
+| --- | --- | --- |
+| Resolver on builds 191, 214 and 250 | Rejected drafts, flagged prereleases, an unflagged RC suffix, a missing ref and malformed Git packets. Resolved lightweight and annotated tags. Equal and newer rows did not qualify for an update. | Passed in compiled source. No signed app run. |
+| First run on 0.21.1 | The exact unforced request for incompatible 3.59.2 installed and enabled the advertised commit on an empty host. | **Failed.** |
+| Settings on 0.21.1 and 0.21.2 | Both installed 3.59.1, then incorrectly accepted 3.59.2. The old dashboard still served 3.59.1 until restart, then reported 3.59.2. Restored 3.59.0 and both profile snapshots. | **Failed.** 0.21.2 reproduced with the exact repository identifier. Full feature counts after each restart were 79, 80, 63 and 79. |
+| Settings on main | Installed 3.59.1. Refused 3.59.2 with code 5026 for the host floor. The old pin and enabled state survived. The restarted dashboard served 3.59.1. | Partial. See config and transport controls below. |
+| File activation and rollback on main | [Six new runtime IDs](HERMES_SDK_GATEWAY.md#service-activation-and-rollback), six signed chat turns, 53 tools, old and full feature lists, distinct profile identities, app-state revisions 1, 2 and 3. | Passed by cold start with exact packages. The real app restart action remains open. |
+| Actual CLI on 0.21.1, 1.1.0 and main | The released worker refused a prerelease and incompatible stable before replacement. It installed 3.59.1, backed up 3.59.0 and reported restart required. | Passed through installation. No automatic activation claim. |
+| Apple UI and signed distributions | The [Mac handoff](HERMES_SDK_APP_RELEASE.md#mac-handoff) includes the simulator, controlled responses, both buttons, independent service health, reconnect, data, expected refusals and recovery. | **Unverified.** Linux has no Apple SDK or simulator. The existing UI probe stops at Later. |
+
+In early 0.21.1, 0.21.2 and main replacement runs the driver verified the
+Swift parameters then substituted a local repository URI on the wire. The
+current probe keeps the exact identifier and uses a process-local file mirror
+only for Git transfers. It verifies the installed remote, commit, version,
+enabled state and two profile snapshots. The cold restart comes from the
+test driver. The 0.21.x dashboard returned 404 after first installation
+until restarted. No test reconfigured a running service or used a live account.
+
+The first main replacement run flagged a config change. Before any Settings
+update, restarting **3.59.0** changed only `gateway.multiplex_profiles` from
+unset to true. [Hermes writes that default](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_cli/gateway_multiplex_mode.py#L196-L224).
+The newer fixture starts modern hosts with their default already recorded.
+Config bytes still participate in every snapshot. See [exact commands](HERMES_SDK_APP_RELEASE.md#authenticated-host-checks).
 
 ## Minimal host changes for review
 
