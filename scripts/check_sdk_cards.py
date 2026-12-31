@@ -108,11 +108,11 @@ def contracts(package, work):
 
 def dispatch(mode):
     # This is a host-side test driver. No loader imports go into the SDK package.
-    from hermes_cli.plugins import PluginManager, shutdown_plugin_host_for_home
+    from hermes_cli import plugins
     from tools.registry import registry
 
     home = Path(os.environ["HERMES_HOME"])
-    manager = PluginManager()
+    manager = plugins.PluginManager()
     try:
         manager.discover_and_load()
         plugin, = [row for row in manager.list_plugins() if row["name"] == "loopdy"]
@@ -138,7 +138,9 @@ def dispatch(mode):
         print(f"{mode}: SDK-only package loaded and dispatched, form ownership preserved", flush=True)
     finally:
         manager.unload()
-        shutdown_plugin_host_for_home(home)
+        # 1.1.0 owns its host until this disposable driver exits.
+        if hasattr(plugins, "shutdown_plugin_host_for_home"):
+            plugins.shutdown_plugin_host_for_home(home)
 
 
 def main():
