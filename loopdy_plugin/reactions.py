@@ -1,6 +1,6 @@
-"""Supported SessionDB-backed reactions for bighelp conversations.
+"""Stored reactions for bighelp conversations.
 
-The plugin uses Hermes' public session context/state registry. It never imports a
+The plugin uses Hermes' session context and storage interface. It never imports a
 private TUI handler or patches the runtime. The typed result lets native bighelp
 paint the write immediately while ordinary history remains authoritative.
 """
@@ -10,7 +10,7 @@ import json
 import unicodedata
 from typing import Any
 
-from . import tool_session
+from . import session_state, tool_session
 from .naming import TOOLSET
 
 REACTION_SCHEMA = "loopdy.message-reaction"
@@ -19,7 +19,8 @@ REACTION_SCHEMA = "loopdy.message-reaction"
 def supported() -> bool:
     try:
         from gateway.session_context import get_session_env  # noqa: F401
-        from hermes_state_registry import acquire, release_or_close  # noqa: F401
+        if session_state.persistence() is None:
+            from hermes_state_registry import acquire, release_or_close  # noqa: F401
     except (ImportError, AttributeError):
         return False
     return True
@@ -59,13 +60,11 @@ def react(emoji: Any, message_row_id: Any = None, messages_back: Any = None,
     except (TypeError, ValueError) as error:
         return _error(str(error) if str(error).startswith("reaction_") else "reaction_invalid")
 
-    from hermes_state_registry import acquire, release_or_close
-
     session_key = tool_session.session_id(context, "HERMES_SESSION_KEY", "HERMES_SESSION_ID")
     if not session_key:
         return _error("reaction_session_unavailable")
     try:
-        database = acquire()
+        database, release = session_state.acquire_reactions()
     except Exception:
         return _error("reaction_storage_unavailable")
     try:
@@ -102,7 +101,7 @@ def react(emoji: Any, message_row_id: Any = None, messages_back: Any = None,
         return _error("reaction_write_failed")
     finally:
         try:
-            release_or_close(database)
+            release()
         except Exception:
             pass
 

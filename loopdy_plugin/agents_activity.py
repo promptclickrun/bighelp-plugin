@@ -112,6 +112,10 @@ def _dashboard_chats() -> dict[str, dict[str, bool]]:
 def _holder_gone(holder: str) -> bool:
     """Hermes' own check: true only when the lease's process is provably gone."""
     try:
+        from .session_state import persistence
+        if persistence() is not None:
+            from process_identity import holder_process_is_dead
+            return bool(holder_process_is_dead(holder))
         from hermes_state import _compression_lock_holder_process_is_dead
     except Exception:
         return False

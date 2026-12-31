@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import inspect
 import json
 import math
 import os
@@ -49,15 +48,14 @@ class DiffRequest(ProjectRequest):
 
 def supported() -> bool:
     try:
-        from hermes_state import SessionDB
+        from .session_state import supports_chat_lookup
         from hermes_cli import profiles
         from hermes_constants import get_process_hermes_home
+        lookup = supports_chat_lookup()
     except ImportError:
         return False
     return (
-        "read_only" in inspect.signature(SessionDB).parameters
-        and all(callable(getattr(SessionDB, name, None)) for name in
-                ("get_session", "get_session_by_title", "get_compression_tip", "close"))
+        lookup
         and all(callable(getattr(profiles, name, None)) for name in
                 ("normalize_profile_name", "validate_profile_name", "get_profile_dir", "profile_exists"))
         and callable(get_process_hermes_home)
@@ -103,14 +101,13 @@ def _session_stamp(row: Any, profile: str) -> tuple:
 
 
 def _read_session(profile: str, profile_home: Path, session_id: str) -> tuple[dict, tuple]:
-    from hermes_state import SessionDB
+    from .session_state import session_reader
 
     path = profile_home / "state.db"
     if path.is_symlink() or not path.is_file():
         raise _unavailable_session()
     try:
-        db = SessionDB(db_path=path, read_only=True)
-        try:
+        with session_reader(path) as db:
             row = db.get_session(session_id)
             stamp = _session_stamp(row, profile)
             if row["id"] != session_id:
@@ -128,8 +125,6 @@ def _read_session(profile: str, profile_home: Path, session_id: str) -> tuple[di
                     raise _unavailable_session()
                 witness = (canonical_stamp, tip_stamp)
             return row, (stamp, witness)
-        finally:
-            db.close()
     except (OSError, sqlite3.Error):
         raise NativeAPIError(503, "session_metadata_unavailable", "Existing session metadata is unavailable.") from None
 

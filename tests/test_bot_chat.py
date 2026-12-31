@@ -52,13 +52,18 @@ class Owner:
         self = cls()
         self.home, self.profile = home, profile
         self.store = SessionStore(home / "sessions", GatewayConfig())
-        self.store._db = SessionDB(db_path=home / "state.db")
+        self.db = SessionDB(db_path=home / "state.db")
+        try:
+            from persistence_assembly import open_persistence, profile_scope
+        except ImportError:
+            self.store._db = self.db
+        else:
+            self.store._db = open_persistence(profile_scope(home=home))
         runner = SimpleNamespace(session_store=self.store, _session_db=self.store._db, adapters={}, _draining=False,
                                  _evict_cached_agent=lambda route: None, _cached_agent_for=lambda route: None,
                                  _handle_message=None, _peek_session_state=lambda key: None)
         runner._adapter_for_source = lambda source: runner.adapters.get(source.platform)
         self.authority = await initialize_session_authority(runner, profile_id=profile, instance_id="fixture")
-        self.db = self.authority.db
         # What a ticket from the owner's control socket stamps: this computer's user.
         capabilities = ["session:create", "session:read", "session:submit", "session:control"]
         self.connection = AuthorityConnection(self.authority, object(), {
@@ -72,7 +77,9 @@ class Owner:
     async def close(self):
         await self.connection.close()
         self.store.close_all_db_handles()
-        self.store._db.close()
+        if self.store._db is not self.db:
+            self.store._db.close()
+        self.db.close()
 
     @asynccontextmanager
     async def client(self, endpoint=None):
@@ -172,7 +179,8 @@ class BotChatTests(unittest.IsolatedAsyncioTestCase):
         owner = await self.owner(self.root, "default")
         owner.db.create_session(LEGACY_BOT_CHAT, "bighelp")
         owner.db.set_session_title(LEGACY_BOT_CHAT, "Bot Chat")
-        owner.db.set_session_hidden(LEGACY_BOT_CHAT, True)
+        from session_writes import hide_session
+        hide_session(owner.home, owner.db, LEGACY_BOT_CHAT)
         self.assertEqual(await bot_chat.create("default", str(uuid.uuid4())),
                          {"storedSessionId": LEGACY_BOT_CHAT, "created": False, "native": False},
                          "The plugin answers the chat that holds the title and changes nothing")
@@ -207,7 +215,10 @@ class BotChatTests(unittest.IsolatedAsyncioTestCase):
         async def older_create(connection, ref, params):
             # A gateway from before `hidden`: its policy check refuses a field it doesn't know, before any write.
             if "hidden" in params:
-                from hermes_state_runtime import RuntimeStoreError
+                try:
+                    from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
+                except ImportError:
+                    from hermes_state_runtime import RuntimeStoreError
                 raise RuntimeStoreError("invalid_params", field="params.hidden", detail="unknown field")
             return await real_create(connection, ref, params)
         with patch.object(type(owner.connection), "create", older_create):

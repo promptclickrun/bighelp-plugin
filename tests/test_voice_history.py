@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from session_writes import acquire_turn, release_turn
+
 from loopdy_plugin import voice_brief, voice_history
 from loopdy_plugin.voice_history import VoiceHistoryError
 
@@ -49,7 +51,7 @@ class VoiceHistoryTests(unittest.TestCase):
 
     def turn(self, session):
         holder = f"pid={os.getpid()}:turn=t-voice:platform=bighelp"
-        self.assertTrue(self.db.try_acquire_session_turn_lease(session, holder))
+        self.assertTrue(acquire_turn(self.home, self.db, session, holder))
         return holder
 
     def stored(self, session):
@@ -108,7 +110,7 @@ class VoiceHistoryTests(unittest.TestCase):
         self.say(CHAT, "user", "Sort my downloads folder.")
         holder = self.turn(CHAT)
         self.assertEqual(voice_history.snapshot("nova", CHAT).working, "Sort my downloads folder.")
-        self.db.release_session_turn_lease(CHAT, holder)
+        release_turn(self.home, self.db, CHAT, holder)
         self.assertEqual(voice_history.snapshot("nova", CHAT).working, "", "Unanswered, but nothing runs now")
 
     def test_another_chat_or_agent_gives_nothing(self):
@@ -164,7 +166,7 @@ class VoiceHistoryTests(unittest.TestCase):
             voice_history.save("nova", CHAT, "voice_1", [{"id": "u1", "role": "user", "text": "Hello?"}])
         self.assertEqual(raised.exception.code, "voice_chat_busy")
         self.assertEqual(self.stored(CHAT), before)
-        self.db.release_session_turn_lease(CHAT, holder)
+        release_turn(self.home, self.db, CHAT, holder)
         self.assertEqual(voice_history.save("nova", CHAT, "voice_1", [{"id": "u1", "role": "user", "text": "Hello?"}]),
                          {"saved": ["u1"], "known": []}, "The same line goes in once the turn ends")
 

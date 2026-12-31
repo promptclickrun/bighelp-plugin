@@ -77,21 +77,20 @@ def _active_project(profile: str) -> tuple[Path, str] | None:
 def _chat_folder(profile: str, session: str) -> Path | None:
     """The chat's working folder as Hermes runs it now (the live part of a compressed chat), read from the
     agent's own state; None when the chat isn't this agent's or has no folder."""
-    from hermes_state import SessionDB
+    from .session_state import session_reader
     path = _home(profile) / "state.db"
     if path.is_symlink() or not path.is_file():
         return None
     try:
-        db = SessionDB(db_path=path, read_only=True)
-        try:
+        with session_reader(path) as db:
             row = db.get_session(session)
             if not row or row.get("profile_name") not in (None, profile):
                 return None
             tip = db.get_compression_tip(session)
             live = db.get_session(tip) if isinstance(tip, str) and tip != session else None
+            if live and live.get("profile_name") not in (None, profile):
+                return None
             cwd = (live or {}).get("cwd") or row.get("cwd")
-        finally:
-            db.close()
     except (OSError, sqlite3.Error):
         return None
     return Path(cwd) if isinstance(cwd, str) and os.path.isabs(cwd) else None
