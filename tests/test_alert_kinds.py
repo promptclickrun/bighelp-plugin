@@ -131,6 +131,10 @@ class AlertKindTests(unittest.TestCase):
 
     def test_questions_and_approvals_from_a_group_chat_always_alert(self):
         self.turn_on_questions()
+        # A grant alone never entitles a phone to this chat's commands.
+        self.assertEqual(self.service._queue_event("default", "room-1", "turn-q", "approval.required",
+                                                  tool_call_id="call_2", content_text="Run the deploy script"), 0)
+        self.service.subscribe(self.grant_id, "default", "room-1", True)
         self.kinds({**ALL_ON, "groupChats": False})
         self.service._queue_event("default", "room-1", "turn-q", "clarification.required",
                                   event_key="tool:call_1", content_text="Which day works?")

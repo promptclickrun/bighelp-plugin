@@ -127,6 +127,13 @@ def _short_turn_ids(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def _relay_turn(turn_id: str, session_id: str) -> str:
+    """Older Hermes includes the session ID in the turn. Keep it local, as with long IDs."""
+    if session_id and session_id in turn_id:
+        return "turn." + hashlib.sha256(turn_id.encode()).hexdigest()
+    return turn_id
+
+
 def _identifier(value: Any, pattern: re.Pattern = _ID) -> str:
     if not isinstance(value, str) or pattern.fullmatch(value) is None:
         raise ManagedNotificationError("notification_coordinate_invalid", 400)
@@ -1387,7 +1394,8 @@ class ManagedNotifications:
                     reference = session_reference(profile, link)
                 # End to end: only the enrolled phone can read the name, text and avatar.
                 raw = self._sealed_event(db, grant["grantId"], recipient["public_key"], event_id=event_id,
-                    event_type=event_type, session_reference=reference, turn_id=turn_id, occurred_at=now,
+                    event_type=event_type, session_reference=reference,
+                    turn_id=_relay_turn(turn_id, session_id), occurred_at=now,
                     title=agent_name, text=content_text, avatar=avatar)
                 db.execute("INSERT INTO events VALUES(?,?,?,?)",
                            (event_id, grant["grantId"], canonical_json_bytes(detail).decode(), now))
@@ -1960,8 +1968,24 @@ class ManagedNotifications:
             return
         kind, started = _alert_kind(row), time.monotonic()
         try:
-            approval = row["path"] == "/events" and json.loads(bytes(row["raw"])).get("eventType") == _APPROVAL_EVENT
-            result = self._request("POST", row["grant_id"], row["path"], bytes(row["raw"]),
+            raw = bytes(row["raw"])
+            approval = False
+            if row["path"] == "/events":
+                event = json.loads(raw)
+                approval = event.get("eventType") == _APPROVAL_EVENT
+                # A previous install may have queued an unaliased v3 turn. Keep
+                # the persisted row and the approval ownership check unchanged.
+                with self._db() as db:
+                    detail = db.execute("SELECT detail_json FROM events WHERE event_id=? AND grant_id=?",
+                                        (row["intent_id"], row["grant_id"])).fetchone()
+                if not detail:
+                    raise ManagedNotificationError("notification_event_unknown", 404)
+                local = json.loads(detail["detail_json"])
+                if event["turnId"] == local["turnId"]:
+                    alias = _relay_turn(local["turnId"], local["sessionId"])
+                    if alias != event["turnId"]:
+                        raw = canonical_json_bytes({**event, "turnId": alias})
+            result = self._request("POST", row["grant_id"], row["path"], raw,
                                    before_transport=(lambda: self._approval_transport_ready(row)) if approval else None)
             if result.get("status") not in ("accepted", "duplicate") or not isinstance(result.get("deliveryId"), str):
                 raise ManagedNotificationError("notification_delivery_unconfirmed", 503)

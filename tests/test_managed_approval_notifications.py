@@ -1,6 +1,7 @@
 from __future__ import annotations
 import telemetry_off  # noqa: F401  (no test run posts host telemetry)
 
+import hashlib
 import json
 import sqlite3
 import unittest
@@ -62,6 +63,37 @@ class ManagedApprovalNotificationTests(unittest.TestCase):
         self.assertEqual(detail["sessionId"], "native-session")
         self.assertEqual(detail["content"]["text"], "PRIVATE description")
         self.assertNotIn("requestId", detail, "The observer did not supply a native request ID")
+
+    def test_legacy_turn_with_a_session_id_is_opaque_only_on_the_wire(self):
+        self.enroll_approval()
+        turn = "turn.native-session.123"
+        self.approval(turn_id=turn)
+        event, = self.pending()
+        self.assertNotIn("native-session", json.dumps(event))
+        self.assertEqual(event["turnId"], "turn." + hashlib.sha256(turn.encode()).hexdigest())
+        detail = self.service.event(self.grant_id, event["eventId"])["event"]
+        self.assertEqual((detail["turnId"], detail["sessionId"]), (turn, "native-session"))
+        self.approval("post_approval_response", turn_id=turn, choice="deny")
+        self.assertEqual(self.pending(), [])
+
+    def test_a_sealed_alert_queued_before_the_upgrade_also_hides_the_session_on_retry(self):
+        self.enroll_approval()
+        turn = "turn.native-session.123"
+        self.approval(turn_id=turn)
+        event, = self.pending()
+        event["turnId"] = turn
+        with sqlite3.connect(self.service.db_path) as db:
+            db.execute("UPDATE pending SET raw=? WHERE intent_id=?", (json.dumps(event).encode(), event["eventId"]))
+        self.now += 4
+        self.fail_send = True
+        self.service.drain_pending()
+        self.now += 4
+        self.fail_send = False
+        self.service.drain_pending()
+        first, retry = self.event_calls()
+        self.assertEqual(first[2], retry[2])
+        self.assertFalse(b"native-session" in first[2])
+        self.assertEqual(json.loads(first[2])["sealed"], event["sealed"])
 
     def test_approval_waits_for_its_owner_instead_of_sending_on_queue(self):
         self.enroll_approval()
