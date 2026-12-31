@@ -1,6 +1,7 @@
 from __future__ import annotations
 import telemetry_off  # noqa: F401  (no test run posts host telemetry)
 
+from contextlib import closing
 import hashlib
 import json
 import sqlite3
@@ -43,7 +44,7 @@ class ManagedApprovalNotificationTests(unittest.TestCase):
         self.service.observe(hook, **payload)
 
     def pending(self):
-        with sqlite3.connect(self.service.db_path) as db:
+        with closing(sqlite3.connect(self.service.db_path)) as db:
             return [json.loads(row[0]) for row in db.execute(
                 "SELECT raw FROM pending WHERE state='pending' AND grant_id=? AND path='/events'",
                 (self.grant_id,))]
@@ -94,6 +95,53 @@ class ManagedApprovalNotificationTests(unittest.TestCase):
         self.assertEqual(first[2], retry[2])
         self.assertFalse(b"native-session" in first[2])
         self.assertEqual(json.loads(first[2])["sealed"], event["sealed"])
+
+    def test_bad_retry_detail_fails_only_that_alert_and_keeps_the_phone_enrolled(self):
+        self.enroll_approval()
+        for index, change in enumerate((None, "{", "[]", "{}", {"turnId": []}, {"sessionId": "wrong-session"},
+                                        {"turnId": "different"}, {"eventType": "session.completed"})):
+            with self.subTest(change=change):
+                self.approval(turn_id=f"bad-{index}")
+                event, = self.pending()
+                intent = event["eventId"]
+                with closing(sqlite3.connect(self.service.db_path)) as db, db:
+                    if change is None:
+                        db.execute("DELETE FROM events WHERE event_id=?", (intent,))
+                    else:
+                        if isinstance(change, dict):
+                            local = json.loads(db.execute("SELECT detail_json FROM events WHERE event_id=?",
+                                                          (intent,)).fetchone()[0])
+                            change = json.dumps({**local, **change})
+                        db.execute("UPDATE events SET detail_json=? WHERE event_id=?", (change, intent))
+                self.now += 1
+                good = f"good-{index}"
+                self.approval(turn_id=good)
+                self.calls.clear()
+                self.now += 4
+                self.service.drain_pending()
+                self.assertEqual([json.loads(call[2])["turnId"] for call in self.event_calls()], [good])
+                with closing(sqlite3.connect(self.service.db_path)) as db:
+                    self.assertEqual(db.execute("SELECT state FROM pending WHERE intent_id=?",
+                                                (intent,)).fetchone(), ("failed",))
+                    self.assertEqual(db.execute("SELECT state FROM approval_attention WHERE event_id=?",
+                                                (intent,)).fetchone(), ("retired",))
+
+    def test_a_mismatched_or_malformed_queued_envelope_never_leaves_the_host(self):
+        self.enroll_approval()
+        self.approval(turn_id="valid")
+        for index, change in enumerate(({"turnId": "turn.native-session.unrelated"}, {"eventId": "wrong"},
+                                        {"eventType": "session.completed"}, {"sealed": None}, b"[", b"[]")):
+            self.approval(turn_id=f"bad-{index}")
+            with closing(sqlite3.connect(self.service.db_path)) as db, db:
+                intent, raw = db.execute("SELECT event_id,raw FROM approval_attention JOIN pending "
+                                         "ON event_id=intent_id WHERE turn_id=?", (f"bad-{index}",)).fetchone()
+                raw = change if isinstance(change, bytes) else json.dumps({**json.loads(raw), **change}).encode()
+                db.execute("UPDATE pending SET raw=? WHERE intent_id=?", (raw, intent))
+        self.now += 4
+        self.service.drain_pending()
+        self.assertEqual([json.loads(call[2])["turnId"] for call in self.event_calls()], ["valid"])
+        with closing(sqlite3.connect(self.service.db_path)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM pending WHERE state='failed'").fetchone()[0], 6)
 
     def test_approval_waits_for_its_owner_instead_of_sending_on_queue(self):
         self.enroll_approval()
