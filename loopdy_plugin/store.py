@@ -1220,7 +1220,8 @@ class BighelpStore:
         allowed_choices: Iterable[str],
         event_id: str,
         expires_at: int,
-    ) -> None:
+    ) -> bool:
+        """Claim this request ID once, without changing a prior request or decision."""
         choices = [str(choice) for choice in allowed_choices]
         if (
             not choices
@@ -1230,7 +1231,7 @@ class BighelpStore:
         ):
             raise ValueError("Bighelp approval choices are invalid")
         with self._connect() as connection:
-            connection.execute(
+            cursor = connection.execute(
                 """
                 INSERT INTO approvals (
                     approval_id, request_digest, allowed_choices_json, event_id,
@@ -1247,6 +1248,7 @@ class BighelpStore:
                     int(time.time()),
                 ),
             )
+            return cursor.rowcount == 1
 
     def respond_approval(self, approval_id: str, choice: str) -> bool:
         normalized = str(choice or "").strip().lower()

@@ -85,6 +85,18 @@ class ApprovalTransportTests(unittest.TestCase):
             )
             self.assertEqual(store.get_approval("approval-123")["status"], "responded")
 
+    def test_one_response_never_authorizes_a_second_request_with_the_same_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = BighelpStore(Path(directory) / "loopdy.sqlite3")
+            service = _Service(store)
+            transport = BighelpApprovalTransport(store, service, poll_interval=0.001)
+            self.assertEqual(transport.present(_Request()).choice, "session")
+            for repeated in (_Request(), _Request(digest="other"), _Request(allowed_choices=("once", "deny"))):
+                with self.subTest(digest=repeated.digest, allowed=repeated.allowed_choices):
+                    self.assertEqual(transport.present(repeated), repeated.respond("deny"))
+            self.assertEqual(len(service.events), 1)
+            self.assertEqual(store.get_approval("approval-123")["request_digest"], "digest-456")
+
     def test_delivery_failure_denies_without_waiting_for_the_host_timeout(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             store = BighelpStore(Path(directory) / "loopdy.sqlite3")

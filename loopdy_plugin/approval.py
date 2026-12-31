@@ -62,13 +62,17 @@ class BighelpApprovalTransport:
                 **({"agent_name": self.agent_name} if self.agent_name else {}),
             },
         )
-        self.store.create_approval(
+        claimed = self.store.create_approval(
             approval_id=str(request.request_id),
             request_digest=str(request.digest),
             allowed_choices=allowed_choices,
             event_id=event.event_id,
             expires_at=expires_at,
         )
+        # A retried or reused ID must never re-bind a prior decision to a
+        # different request, even when the choices overlap.
+        if not claimed:
+            return request.respond("deny")
         delivery = self.service.deliver(event, target=self.target)
         if not delivery.get("success"):
             return request.respond("deny")
@@ -78,6 +82,9 @@ class BighelpApprovalTransport:
             if record is None or record["status"] == "expired":
                 break
             if record["status"] == "responded":
+                if (record["request_digest"] != str(request.digest) or record["event_id"] != event.event_id
+                        or record["choice"] not in allowed_choices):
+                    return request.respond("deny")
                 return request.respond(record["choice"])
             time.sleep(min(self.poll_interval, max(0.0, deadline - time.monotonic())))
         return request.respond("deny")
