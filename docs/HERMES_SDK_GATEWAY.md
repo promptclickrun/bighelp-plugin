@@ -1,0 +1,200 @@
+# Native gateway migration checks
+
+**Hold the release.** A passing SDK package test cannot establish that the app
+can talk to the process running its tools. These checks exercise the current
+`loopdy` registration path. They do not establish a minimum compatible Hermes
+version for a replacement SDK entry point.
+
+## Reproduce on Linux or macOS
+
+Use a separate disposable Hermes clone and its own populated virtual
+environment for each revision. Never use the checkout serving a real user.
+The app checkout must include the probes and screen changes at
+[`cc81ec34`](https://github.com/promptclickrun/bighelp/commit/cc81ec3442e17cecb11d38eb969f8600903654b7).
+These runs used websockets 15.0.1.
+Run from the plugin repo. Set `H` to the absolute path of that disposable clone,
+`APP` to the app checkout and `CANDIDATE` to a clean plugin checkout.
+Use a fresh output directory per run. Run each command independently. A
+failed check exits nonzero.
+
+```bash
+PY="$H/.venv/bin/python"
+CLI="$H/.venv/bin/hermes"
+OUT=$(mktemp -d)
+export HERMES_DISABLE_LAZY_INSTALLS=1 BIGHELP_TELEMETRY=0
+"$PY" "$APP/Scripts/DirectHermesAuthenticationProbe.py" --hermes "$CLI"
+"$PY" "$APP/Scripts/DirectHermesPluginProbe.py" --hermes "$CLI" \
+    --plugin "$CANDIDATE" --output "$OUT/alerts.json" \
+    --preinstalled-fixture --approval-fixture
+
+probe=("$PY" scripts/check_native_gateway.py --hermes "$CLI" --app "$APP" --plugin "$CANDIDATE")
+"${probe[@]}" --sessions legacy --isolation in_process
+"${probe[@]}" --sessions gateway --isolation in_process
+"${probe[@]}" --sessions gateway --isolation host
+"${probe[@]}" --webapp
+"${probe[@]}" --webapp --screen-only
+"${probe[@]}" --sessions gateway --screen-only
+"${probe[@]}" --sessions legacy --screen-only
+"${probe[@]}" --sessions legacy --dashboard-token
+"${probe[@]}" --webapp --dashboard-token
+```
+
+For Hermes 0.21.1 and 0.21.2, run only the legacy cases. Each case creates temporary homes and synthetic
+accounts, binds only to loopback and uses a local model fixture. The two
+`--dashboard-token` cases exercise only Computer Screen. The Webapp case
+runs the gateway's sessions-only listener with a local `webapp` configuration.
+The others use `hermes serve --isolated --skip-build`. No command asks Hermes to
+restart a service. The plugin is preinstalled for these tests. Installer,
+scanner and updater acceptance are separate gates.
+
+## Recorded evidence
+
+The control used the tagged 3.59.0 release at `d6feff83`. Initial protocol
+runs included the earlier screen change at `3146fce1`. The approval comparison
+used all 139 release files exported from `799cda7b9395a99bfcf166c26e62ff8c288a0bd1`
+(tree `e3554f1b5124c0ffa24131b53edfb1702f09723a`). The updated screen checks
+used `9e8da31bd4425d1da38da3dfae0e3e232c0f61a2`
+(tree `71edd1ed1ef26691781b6fc15fb61e2961340bed`). To reproduce either export
+in a fresh directory, set `REV` to its commit, run
+`python scripts/publish_release.py --export "$CANDIDATE" --source "$REV"`, then
+`git -C "$CANDIDATE" init -q` for the app probe's file enumeration.
+
+Runs with the Python client on Linux used the app's authentication
+helper and scripted tool model. The simulated phone replies to a read-only
+reminder listing with an empty list. The synthetic screen returns an RFB
+greeting and echoes test bytes. No VNC login, device, provider or push
+delivery is involved.
+
+| Hermes revision | Listener and isolation | Observed result |
+| --- | --- | --- |
+| 0.21.1, `8226c2f6` | serve, legacy, in_process | Both phones and legacy screen passed. Profile files, board and app state were distinct. Notification capabilities returned the same host key for both profiles. Secure input refused the fixture as a provider credential. |
+| 0.21.2, `1c671bea` | serve, legacy, in_process | Both phones and legacy screen passed. Profile files, board and app state were distinct. Both notification profiles reported the same host key. Secure input did not save. |
+| 1.1.0, `064c0c9d` | serve, gateway, host | Sign-in succeeded, then authenticated context returned 401. |
+| 1.1.0, `064c0c9d` | serve, gateway, in_process | Sign-in, profiles and screen passed. Secure input unavailable. Both phone leases opened but neither tool reached its phone. |
+| 1.1.2, `d8778557` | serve, gateway, in_process | Sign-in, profiles and screen passed. Secure input and both phone turns unavailable. |
+| 1.1.2, `d8778557` | gateway Webapp, in_process | Sign-in, profiles, scoped plugin screen handshake and both phones passed. Secure input unavailable. |
+| 1.1.2, `d8778557` | serve, gateway, host | Sign-in and native chat connected, then authenticated `GET /api/plugins/loopdy/native/context` returned 401. |
+| main, `2785c352` | serve, legacy, in_process | Passed sign-in, profiles, secure input, both phones and screen, including a separate run with the old plugin ticket name. |
+| main, `2785c352` | serve, gateway, in_process | Both phone turns returned `phone_unavailable` despite successful connect. No secure input prompt or saved value. |
+| main, `2785c352` | serve, gateway, host | Sign-in succeeded, then authenticated context returned 401. |
+| main, `2785c352` | gateway Webapp, in_process | The first run exposed 68 features, lacked phone tools and returned unknown secure input tool. On the `9e8da31b` export, 82 features appeared. Both phone calls, profiles and scoped screen passed. Secure input was unavailable. The difference in registration remains unexplained. |
+| main, `2785c352` | gateway Webapp, loopback dashboard token | Scoped plugin socket opened, echo passed and host ticket replay was refused. No personal identity was fabricated. |
+| main, `2785c352` | serve, loopback dashboard token | Context accepted the dashboard credential and returned no personal identity. Scoped mint returned 404 and native mint returned 401. No safe screen upgrade found. |
+
+The profile checks use identical board item IDs in two homes, promote the
+writer's idea, mark its feed item read, then confirm the default board stayed
+intact. They read the profiles' template, activity and approval lists, change
+only the writer's SOUL file, reject a stale digest, and check app-state
+revisions and separate people. The legacy context exposes the first 64
+features with the same ETag as the full list. An omitted precondition returns
+428 and a stale ETag returns 412. An unknown profile returns 404.
+
+A successful simulated phone turn requires an exact agent and durable session,
+a rejected wrong-profile connection, rejection of an ambiguous second phone,
+a rejected wrong-agent result, a valid result, and refusal of a replay.
+A successful secure input turn also checks the synthetic value was written to
+the disposable profile and did not appear in the reply or stored messages.
+The legacy comparison is diagnostic. Do not change a person's dashboard
+session mode or disable isolation to get a green result.
+
+## Computer Screen
+
+The new app and plugin negotiate `X-Bighelp-Screen-Ticket` through
+`ticketHeader` in `observe`. Hermes' support redactor masked a synthetic
+`ticket` query value but left the proposed `screen_ticket` visible. The
+header keeps the proof out of URLs and access logs that capture URLs.
+The app checks the fixed name, 43 base64url bytes and the absence of a
+conflicting proxy header. It preserves existing proxy settings. Hermes'
+own proof uses a separate fresh subprotocol ticket. No new reusable
+Hermes credential is stored or sent on the plugin socket. As with
+any secret, exclude both headers from proxy debug traces.
+
+The `--screen-only` runs verified the upgrade, RFB greeting, echo, rejection
+of a wrong screen ticket and rejection of a second use. Signed listeners
+also rejected missing, wrong and replayed host tickets. Webapp negotiated
+`hermes-plugin-v1` on 1.1.2 and main. Standalone runs used
+`hermes-gateway-v1` on 1.1.0, 1.1.2 and main and no host ticket on 0.21.1 and 0.21.2.
+Separate controls with the exact 3.59.0 plugin succeeded using its
+`?ticket=` on 0.21.1 and main standalone. The tests exercise protocol
+compatibility using Python. Actual Apple URLSession behavior is pending.
+
+The focused `test_computer_screen` suite ran 24 tests on each of the five
+Hermes revisions. All 24 passed on 1.1.0, 1.1.2 and main. The two older
+revisions passed 22 and skipped two checks for the newer socket gate.
+
+## Approvals and notification privacy
+
+The app probe creates a temporary **pre-authorized** synthetic subscription,
+registers a distinct ephemeral recipient public key via the real enrollment
+endpoint, and checks the pending version 3 envelopes and their version 2 seals.
+It advertises `client.capabilities`, answers a server request or the older
+`approval.request` by exact request ID, and checks that the temporary file's
+mode is unchanged, the approval retires, and the subscribed chat completes.
+The test never approves a command. Classifying a real rejection as success
+would hide missing observer hooks, so the probe requires the journal entries
+as well as the socket response.
+
+On 0.21.1 with 3.59.0, both `approval.required` and `session.completed` had the
+stored session ID inside the outgoing top-level `turnId`. The command stayed
+out of the outgoing body and `sessionReference` was already hashed. On
+0.21.1, 0.21.2, 1.1.0, 1.1.2 and main the `799cda7b` export returned
+`outgoingSessionIdFields: {}`. All five runs observed the pending alert, denied
+the exact request, confirmed retirement and received sealed completion. The
+first 1.1.0 run checked the journal too early. The successful rerun used the
+bounded journal wait at app revision `311168fb` and denies the request even
+on assertion failure. The other four ran the same assertions at `27ab6ef7`.
+The relay alias keeps the original local turn and event identity. Separate
+regressions must cover previously queued retries. This evidence covers the
+local queue and recipient binding only. Cloud enrollment, actual notification
+delivery and lock-screen presentation remain unverified.
+
+## Required host contracts
+
+* The separate session gateway can be in a different process from the
+  dashboard. [Hermes selects the session owner here](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_cli/web_server_session_relay.py#L42-L85).
+  The current phone hub shares memory only within a process. A supported
+  handoff needs to address the exact signed-in owner, plugin, profile,
+  stored session, live turn and tool call. Keep cancellation, revocation,
+  lease expiry and exactly-once results. The host should present and persist
+  secure input and return only the outcome to the plugin.
+* An isolated plugin needs an immutable, verified request identity, including
+  the authenticated profile, distinct from a dashboard-wide grant. The
+  [hosted HTTP bridge](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_cli/plugin_host_http_auth.py)
+  carries an admission bit. That bit alone cannot substitute for an individual
+  login. Do not forward bearer tokens, cookies or unverified identity headers.
+* [Webapp ticket policy](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_cli/web_server_surface.py)
+  restricts scoped minting to Webapp. Extend the same one-use plugin/profile
+  ticket service to signed-in standalone listeners, including loopback
+  dashboard sessions. [Scoped redemption](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_cli/web_session_sockets.py#L264-L302)
+  forbids `?ticket=`, hence the negotiated screen header. Current gated
+  serve consumes a fresh native ticket in the gateway subprotocol. The old
+  app's bare screen ticket alone fails the modern upgrade gate. Retain the
+  original query spelling for legacy plugins and clients. Never send a reusable
+  session credential to the plugin socket.
+
+## Mac acceptance still required
+
+This Linux environment has no Xcode, Swift compiler, CoreSimulator or Apple
+URLSession runtime. Parsing Swift source does not establish a build. On a Mac
+with a dedicated disposable simulator and the test target dependencies ready,
+run from the app checkout. Use one derived-data directory per worktree.
+
+```bash
+Scripts/with-build-lock.sh xcodebuild build-for-testing -project Bighelp.xcodeproj \
+    -scheme Bighelp -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$DD"
+Scripts/with-build-lock.sh xcodebuild test-without-building -project Bighelp.xcodeproj \
+    -scheme Bighelp -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$DD" \
+    -only-testing:BighelpTests/BotScreenStateTests
+Scripts/with-build-lock.sh "$PY" Scripts/DirectHermesNativeProbe.py --hermes "$CLI" \
+    --ios-tests --simulator-id "$UDID" --derived-data "$DD" --result-root "$OUT/native"
+Scripts/with-build-lock.sh "$PY" Scripts/HostSignInMatrixProbe.py --hermes "$CLI" \
+    --plugin "$CANDIDATE" --simulator-id "$UDID" --derived-data "$DD" --results "$OUT/matrix" \
+    --modes open,password,sso,tools,device,features,fleet,reconnect,media,apps,bigfiles,drafts,appstate
+```
+
+Use empty simulator-only data. Check owner changes during socket mint, replay
+and reconnect, old and new app/plugin combinations, proxy and TLS handling,
+workspace acceptance and the two-host Hermes/OpenClaw switch. Also run the full
+app regression suites and shared Catalyst and visionOS builds. Push delivery
+and device-only permissions need a separate approved test environment. Nothing
+here validates production account access or a release.

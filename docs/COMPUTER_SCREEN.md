@@ -63,7 +63,7 @@ fields.
 ### `POST /computer-screen/observe`
 
 ```json
-{"ticket": "k3J...43 characters...", "ticketQuery": "screen_ticket", "path": "/api/plugins/loopdy/native/computer-screen/ws"}
+{"ticket": "k3J...43 characters...", "ticketHeader": "X-Bighelp-Screen-Ticket", "path": "/api/plugins/loopdy/native/computer-screen/ws"}
 ```
 
 - The ticket is 32 random bytes, URL-safe. It works one time and for 30
@@ -74,11 +74,18 @@ fields.
 
 ### WebSocket `/computer-screen/ws`
 
-Send the one-use ticket from `observe` under `screen_ticket` when the response advertises
-that name in `ticketQuery`. Older plugins and clients use `ticket`. If `screen_ticket`
-is present it takes precedence, even when invalid. Duplicate screen credentials fail closed.
-On hosts with signed upgrades, Hermes may also require its own one-use ticket under
-`ticket`. An older client that can send only one ticket cannot satisfy both gates.
+When `observe` advertises `ticketHeader` with the exact name
+`X-Bighelp-Screen-Ticket`, send the 43-character base64url ticket in that
+header. Keep the URL free of credentials. Earlier plugins and clients use
+`?ticket=`. The plugin accepts only one proof across both locations.
+A missing, empty, repeated or invalid proof cannot authorize a viewer.
+
+If Hermes also authenticates the upgrade, obtain a fresh host ticket for
+each connection. Webapp requires a ticket scoped to `loopdy` in the
+`hermes-plugin-v1` subprotocol. Signed standalone listeners accept the
+`hermes-gateway-v1` subprotocol. A reusable dashboard login must never
+be passed to this plugin socket. Older clients without the host handshake
+cannot open a gated socket. Webapp also rejects the legacy query credential.
 
 The plugin accepts the socket, then checks the ticket (constant-time compare;
 the ticket is spent at once). Then it connects to the VNC server, checks that
