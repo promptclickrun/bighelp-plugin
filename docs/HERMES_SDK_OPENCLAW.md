@@ -38,20 +38,26 @@ The full companion suites ran in fresh homes using Git archives of the
 and [3.59.0 release](https://github.com/promptclickrun/bighelp-plugin/tree/d6feff83969a669fd39f3bce7ec38fdc1163f828).
 The mixed runs used a disposable clone of [Hermes main](https://github.com/NousResearch/hermes-agent/tree/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf).
 The adapter, manifests and Swift tool review list were unchanged from app revision
-`dd88b821f43262b464d44f586ab4d422d46a0f5a` through `96720254f57ac040599d4ba48cff8d5f45f54d6b`.
+`dd88b821f43262b464d44f586ab4d422d46a0f5a` through `17d174c81179eb916b535576be4778417e208c47`.
 The app declares an [OpenClaw minimum of 2026.12.21](https://github.com/promptclickrun/bighelp/blob/dd88b821f43262b464d44f586ab4d422d46a0f5a/openclaw/package.json).
 These versions record the test inputs. They add no runtime version check.
 
-The last mixed run used the same plugin candidate with OpenClaw 2026.12.24.
-The isolated Python worker again matched all 43 schemas and 25 results.
-Hermes advertised 64 features to an older client and 68 with feature negotiation. OpenClaw
-advertised 42 to both. Each host refused the other's credential without echoing it.
+The latest mixed run paired [plugin bc15518](https://github.com/promptclickrun/bighelp-plugin/commit/bc15518edb033fca0322f102c0616a4fcc552fb2)
+and [app 17d174c8](https://github.com/promptclickrun/bighelp/commit/17d174c81179eb916b535576be4778417e208c47)
+with OpenClaw 2026.12.24. Only `managed_notifications.py` changed in the production plugin
+since `9e8da31`. The Python worker had no Hermes installation and matched all 43 schemas
+and 25 results from 3.59.0. The separate Hermes dashboard advertised 64 features without
+the extension header and 82 with it. The earlier run on `799cda7` returned 64 and 68.
+OpenClaw advertised 42 to both clients on both runs. These counts describe the observed
+hosts. The [gateway checks](HERMES_SDK_GATEWAY.md) cover differences in feature registration.
+Each host refused the other's credential without echoing it.
 
 | Check | Result |
 | --- | --- |
 | Candidate with Python 3.12.14 and no Hermes | All 17 Python tests passed in 49.21 seconds. All 52 Node tests passed in 162.62 seconds. None were skipped. Node 24.24.0 ran the complete app adapter suite with real workers, simulated Gateway events and stand-ins for provider and push delivery. |
 | Released archive in a separate home | The same 17 Python tests passed in 66.11 seconds. All 52 Node tests passed in 142.11 seconds. None were skipped. |
 | Computer Screen header revisions [plugin 9e8da31](https://github.com/promptclickrun/bighelp-plugin/commit/9e8da31bd4425d1da38da3dfae0e3e232c0f61a2) and [app cc81ec34](https://github.com/promptclickrun/bighelp/commit/cc81ec3442e17cecb11d38eb969f8600903654b7) | In a fresh home without Hermes, 17 of 17 Python tests passed in 43.74 seconds and 52 of 52 Node tests passed in 99.83 seconds. None were skipped. The pipe test took 1.12 seconds. This run exercised the companion and did not open a screen connection. |
+| Notification recovery revision `bc15518` with app `17d174c8` | All 17 Python tests passed in 89.55 seconds under Python 3.12.14, including both alert cases. The complete Node 24.24.0 rerun passed all 52 tests in 96.71 seconds. None were skipped. The mixed run passed with the same archives and an isolated worker. |
 | Released and candidate worker catalogs | All 43 reviewed names agreed with Swift and the Gateway. The catalog bytes matched in the dedicated worker and with Hermes installed under Python 3.14.10. |
 | Renderer and form calls | 25 results matched byte for byte through the app's `Registry.invoke` with a fixed clock, fixed form ID and a real temporary store. This includes 16 accepted and rejected v2 fixtures, four simple cards, checklist, selection, automation, a static card and a wrong-session refusal. |
 | [Official npm Gateways](https://www.npmjs.com/package/openclaw?activeTab=versions) 2026.12.21, 2026.12.22, 2026.12.23 and 2026.12.24 | The real Gateway loaded the adapter with a separate worker without Hermes. Each returned 42 features, rejected anonymous access, rejected stale ETags with 412, kept separate notification keys for two agents and refused unknown agents and an excluded file route. |
@@ -64,12 +70,16 @@ The 40 MiB pipe test uses a synthetic worker. Earlier concurrent runs of the rel
 exceeded its three-second limit on Node 24.22.3 and 24.24.0. It also failed on the untouched
 plugin main with Node 24.22.3. The sequential full runs above passed the unchanged test on
 Node 24.24.0 in 1.96 seconds for the candidate and 2.41 seconds for the released archive.
+On `bc15518` the first Node run passed 51 tests. The synthetic worker returned all
+40 MiB but took 3.38 seconds during host dependency preparation. After the mixed
+hosts stopped, the full suite ran again in a fresh home with the original deadlines.
+The pipe test passed in 1.83 seconds. Timing under load remains variable.
 
 An early denial test returned HTTP 500 during teardown of concurrent startup checks. The
 isolated denial run above passed on the [later plugin revision](https://github.com/promptclickrun/bighelp-plugin/commit/9e8da31bd4425d1da38da3dfae0e3e232c0f61a2)
 with the same app adapter and Hermes installed in the worker. It repeated the catalog and
 card comparisons and created an empty operator chat before attempting both direct calls.
-The Computer Screen grant was the only production change between plugin revisions.
+The Computer Screen grant was the only production change between `799cda7` and `9e8da31`.
 
 The catalog SHA-256 was `af8d0d1b6ca5b2c25a7e32bef9136f2b6ff02465f9b5ea66c4b90c8102725863`.
 The 25 card results had SHA-256 `b719606bece0a19593d56ec273c64c9400c4e14bd66975264a8f029cb4307c8b`.
@@ -89,16 +99,21 @@ work="$(mktemp -d)"
 app_source="$(cd ../bighelp && pwd)"
 app="$work/app"
 header_app="$work/header-app"
+settings_app="$work/settings-app"
 git -C "$app_source" rev-parse HEAD
 git rev-parse HEAD
 node --version
 mkdir -p "$work/candidate" "$work/released" "$work/header" "$app" "$header_app"
+mkdir -p "$work/notifications" "$settings_app"
 git -C "$app_source" archive 311168fb1dacf4e170330d62dc31b50a04fc858b \
   openclaw openclaw.plugin.json Bighelp/DirectHermes/OpenClawPlugins.swift package.json | tar -xf - -C "$app"
 git -C "$app_source" archive cc81ec3442e17cecb11d38eb969f8600903654b7 \
   openclaw openclaw.plugin.json Bighelp/DirectHermes/OpenClawPlugins.swift package.json | tar -xf - -C "$header_app"
+git -C "$app_source" archive 17d174c81179eb916b535576be4778417e208c47 \
+  openclaw openclaw.plugin.json Bighelp/DirectHermes/OpenClawPlugins.swift package.json | tar -xf - -C "$settings_app"
 git archive 799cda7b9395a99bfcf166c26e62ff8c288a0bd1 | tar -xf - -C "$work/candidate"
 git archive 9e8da31bd4425d1da38da3dfae0e3e232c0f61a2 | tar -xf - -C "$work/header"
+git archive bc15518edb033fca0322f102c0616a4fcc552fb2 | tar -xf - -C "$work/notifications"
 git fetch --no-tags origin refs/tags/v3.59.0
 git archive d6feff83969a669fd39f3bce7ec38fdc1163f828 | tar -xf - -C "$work/released"
 uv venv --python 3.12 "$work/worker"
@@ -140,6 +155,7 @@ run_companion_suites() (
 run_companion_suites "$work/candidate" "$app"
 run_companion_suites "$work/released" "$app"
 run_companion_suites "$work/header" "$header_app"
+run_companion_suites "$work/notifications" "$settings_app"
 ```
 
 [The host probe](../scripts/openclaw_probe.py) starts only disposable processes. It accepts
@@ -151,6 +167,8 @@ in a separate interpreter per library. The operator option uses the Gateway's ow
 ```bash
 probe=("$PYTHON" scripts/openclaw_probe.py --app "$app" --plugin "$work/candidate" --baseline "$work/released")
 latest="$work/2026.12.24/node_modules/.bin/openclaw"
+"$PYTHON" scripts/openclaw_probe.py --app "$settings_app" --plugin "$work/notifications" \
+  --baseline "$work/released" --python "$PYTHON" --hermes "$work/hermes" --openclaw "$latest"
 "${probe[@]}" --python "$PYTHON" --hermes "$work/hermes" "${gateways[@]}"
 "${probe[@]}" --python "$PYTHON" --openclaw "$latest" --operator
 "${probe[@]}" --python "$work/hermes/.venv/bin/python" --with-hermes --openclaw "$latest" --stock --deny
