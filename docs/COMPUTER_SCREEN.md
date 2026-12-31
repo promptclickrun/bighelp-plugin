@@ -63,7 +63,7 @@ fields.
 ### `POST /computer-screen/observe`
 
 ```json
-{"ticket": "k3J...43 characters...", "path": "/api/plugins/loopdy/native/computer-screen/ws"}
+{"ticket": "k3J...43 characters...", "ticketQuery": "screen_ticket", "path": "/api/plugins/loopdy/native/computer-screen/ws"}
 ```
 
 - The ticket is 32 random bytes, URL-safe. It works one time and for 30
@@ -72,9 +72,13 @@ fields.
 - `503 computer_screen_unavailable`: no VNC server answers (or the feature is
   not in the context list).
 
-### WebSocket `/computer-screen/ws?ticket=<ticket>`
+### WebSocket `/computer-screen/ws`
 
-The app opens it with the ticket from `observe`.
+Send the one-use ticket from `observe` under `screen_ticket` when the response advertises
+that name in `ticketQuery`. Older plugins and clients use `ticket`. If `screen_ticket`
+is present it takes precedence, even when invalid. Duplicate screen credentials fail closed.
+On hosts with signed upgrades, Hermes may also require its own one-use ticket under
+`ticket`. An older client that can send only one ticket cannot satisfy both gates.
 
 The plugin accepts the socket, then checks the ticket (constant-time compare;
 the ticket is spent at once). Then it connects to the VNC server, checks that
@@ -96,8 +100,9 @@ When one side ends, the plugin closes the other side.
 ### What the app must send on the handshake
 
 Hermes puts its own gate in front of every plugin WebSocket
-(`PluginApiWebSocketGate`). HTTP checks of the dashboard do not run for a
-WebSocket upgrade, so the ticket is the only credential. The gate checks only:
+(`PluginApiWebSocketGate`). Newer hosts require a separate authenticated upgrade.
+Obtain any required one-use grant through the existing dashboard sign-in.
+Keep the following checks in place.
 
 - `Host`: the host and port that the app used for the other plugin calls (the
   same host check as HTTP). Any other `Host` is closed with 4403 before the
@@ -107,10 +112,8 @@ WebSocket upgrade, so the ticket is the only credential. The gate checks only:
 - The peer address: on a dashboard that binds to loopback, only a local peer
   passes. A signed-in dashboard (gated mode) or a dashboard on a public bind
   accepts any peer.
-- `X-Hermes-Gateway-Ticket`: the app must not send this header on the upgrade.
-  When it is there, Hermes spends it for the upgrade, and it must be a fresh
-  grant for this plugin.
-- No cookie, bearer token or `?token=` is needed, and no `profile` query.
+- If using `X-Hermes-Gateway-Ticket`, obtain a fresh grant for this plugin.
+  Hermes spends it for the upgrade. Never put a dashboard token in the URL.
 
 ## Security
 

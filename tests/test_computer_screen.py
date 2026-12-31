@@ -2,7 +2,7 @@
 local servers that behave like a VNC server (they speak first, with an RFB banner)."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import os
 import socket
 import threading
@@ -61,9 +61,14 @@ class FakeServer:
 
     def hang_up(self):
         for connection in self.connections:
+            # Linux keeps a socket alive while the server thread is blocked in recv().
+            with suppress(OSError):
+                connection.shutdown(socket.SHUT_RDWR)
             connection.close()
 
     def stop(self):
+        with suppress(OSError):
+            self.listener.shutdown(socket.SHUT_RDWR)
         self.listener.close()
         self.hang_up()
 
@@ -185,7 +190,8 @@ class RouteTests(ComputerScreenTestCase):
             result = self.call("observe")
         self.assertEqual(result.status_code, 200, result.text)
         value = result.json()
-        self.assertEqual(set(value), {"ticket", "path"})
+        self.assertEqual(set(value), {"ticket", "path", "ticketQuery"})
+        self.assertEqual(value["ticketQuery"], "screen_ticket")
         self.assertEqual(value["path"], "/api/plugins/loopdy/native/computer-screen/ws")
         self.assertRegex(value["ticket"], r"^[A-Za-z0-9_-]{43}$")
         self.assertTrue(computer_screen.redeem_ticket(value["ticket"]))
@@ -234,6 +240,16 @@ class BridgeTests(ComputerScreenTestCase):
                     self.assertLessEqual(len(chunk), computer_screen.CHUNK_BYTES)
                     received += chunk
                 self.assertEqual(received, payload)
+
+    def test_a_screen_ticket_cannot_be_replaced_by_a_second_credential(self):
+        with server_on():
+            screen = computer_screen.mint_ticket()
+            for query in ("screen_ticket=bad", "screen_ticket=", f"screen_ticket=bad&screen_ticket={screen}",
+                          f"ticket={screen}"):
+                with self.client.websocket_connect(f"{self.url(screen)}&{query}") as ws:
+                    self.assertEqual(ws.receive()["code"], 1008)
+            with self.client.websocket_connect(f"{SOCKET}?screen_ticket={screen}") as ws:
+                self.assertEqual(ws.receive_bytes(), BANNER)
 
     def test_a_ticket_opens_one_socket_only(self):
         with server_on():
@@ -303,8 +319,7 @@ class BridgeTests(ComputerScreenTestCase):
 
 
 class HermesPluginSocketGateTests(ComputerScreenTestCase):
-    """Hermes puts `PluginApiWebSocketGate` in front of every plugin socket. It checks Host, Origin and
-    peer, and nothing else: the plugin ticket alone must get through it."""
+    """Hermes authenticates the upgrade before Bighelp redeems its independent screen ticket."""
 
     def setUp(self):
         super().setUp()
@@ -313,10 +328,11 @@ class HermesPluginSocketGateTests(ComputerScreenTestCase):
             from hermes_cli.web_server_dashboard import PluginApiWebSocketGate, _plugin_route_secret_scope
         except Exception:
             self.skipTest("this Hermes has no plugin socket gate")
+        self.auth_gate = hasattr(PluginApiWebSocketGate, "_signed_in_scope")
         state = web_server.app.state
         saved = {name: getattr(state, name, None) for name in ("bound_host", "auth_required")}
         self.addCleanup(lambda: [setattr(state, name, value) for name, value in saved.items()])
-        state.bound_host, state.auth_required = "127.0.0.1", False
+        state.bound_host, state.auth_required = "127.0.0.1", self.auth_gate
         app = FastAPI()
         # Mounted as Hermes mounts a plugin router, with its profile scope dependency.
         app.include_router(native_api.router, prefix="/api/plugins/loopdy",
@@ -332,11 +348,27 @@ class HermesPluginSocketGateTests(ComputerScreenTestCase):
         consent.start()
         self.addCleanup(consent.stop)
 
-    def test_the_ticket_alone_passes_with_no_origin_and_a_bound_host(self):
+    def test_a_screen_ticket_never_replaces_hermes_sign_in(self):
+        headers = {"host": "127.0.0.1:9119"}
+        screen = computer_screen.mint_ticket()
         with server_on():
-            with self.client.websocket_connect(f"{SOCKET}?ticket={computer_screen.mint_ticket()}",
-                                               headers={"host": "127.0.0.1:9119"}) as ws:
+            if not self.auth_gate:
+                with self.client.websocket_connect(f"{SOCKET}?ticket={screen}", headers=headers) as ws:
+                    self.assertEqual(ws.receive_bytes(), BANNER)
+                return
+            from hermes_cli.dashboard_auth.ws_tickets import mint_ticket
+            with self.assertRaises(WebSocketDisconnect) as refusal:
+                with self.client.websocket_connect(f"{SOCKET}?ticket={screen}", headers=headers):
+                    self.fail("The plugin's ticket is not a sign-in credential")
+            self.assertEqual(refusal.exception.code, 4401)
+            session = mint_ticket(user_id="fixture", provider="password")
+            url = f"{SOCKET}?ticket={session}&screen_ticket={screen}"
+            with self.client.websocket_connect(url, headers=headers) as ws:
                 self.assertEqual(ws.receive_bytes(), BANNER)
+            self.assertFalse(computer_screen.redeem_ticket(screen))
+            with self.assertRaises(WebSocketDisconnect):
+                with self.client.websocket_connect(url, headers=headers):
+                    self.fail("A spent session ticket must not reach the route")
 
     def test_a_foreign_host_or_origin_never_reaches_the_route(self):
         with server_on():
