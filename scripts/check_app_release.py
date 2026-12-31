@@ -314,6 +314,19 @@ def exercise(args, host, root, home, env, resolver, target, future):
     changes = []
     missed = []
 
+    def require_success(safe):
+        emit("acceptance", installation_and_recovery=safe, changed_snapshots=changes,
+             missed_deadlines=missed)
+        failures = []
+        if not safe:
+            failures.append("incompatible release admission or service recovery")
+        if changes:
+            failures.append("snapshot preservation")
+        if missed:
+            failures.append("client deadline")
+        if failures:
+            raise SystemExit("FAIL. " + ", ".join(failures))
+
     def serve():
         return serving(host, root, home, env)
 
@@ -356,8 +369,9 @@ def exercise(args, host, root, home, env, resolver, target, future):
             safe = request(connection, "3.59.2", future, initial=True, incompatible=True)
             unchanged = config.read_bytes() == baseline
             emit("incompatible_onboarding", refused_and_absent=safe, same_config=unchanged)
-        if not safe or not unchanged or missed:
-            raise SystemExit("FAIL. Incompatible first installation or unexpected configuration change.")
+        if not unchanged:
+            changes.append("first_install_config")
+        require_success(safe)
         return
 
     first = "3.59.1" if args.fresh else "3.59.0"
@@ -375,8 +389,7 @@ def exercise(args, host, root, home, env, resolver, target, future):
             emit("incompatible_upgrade", original_retained=safe)
             matches("after_incompatible")
             context(connection, "after_incompatible_before_restart")
-            if not safe or changes or missed:
-                raise SystemExit("FAIL. Incompatible stable did not leave a verified working installation.")
+            require_success(safe)
             return
 
     # The following backup and all process generations belong to this fixture.
@@ -394,7 +407,7 @@ def exercise(args, host, root, home, env, resolver, target, future):
         matches("activated_data")
         safe = request(connection, "3.59.2", future, incompatible=True)
         emit("incompatible_upgrade", original_retained=safe)
-        same = matches("after_incompatible")
+        matches("after_incompatible")
         context(connection, "after_incompatible_before_restart")
     with serve() as connection:
         retained = context(connection, "after_incompatible_restart") == "3.59.1"
@@ -404,8 +417,7 @@ def exercise(args, host, root, home, env, resolver, target, future):
         restored = context(connection, "after_rollback") == first
         same_after = matches("restored_data")
     emit("rollback", restored=restored, same_data=same_after, prior_worked=retained)
-    if changes or missed or not (safe and retained and same and restored and same_after):
-        raise SystemExit("FAIL. Incompatible update or service recovery safety check failed.")
+    require_success(safe and retained and restored)
 
 
 def changed(before, after):

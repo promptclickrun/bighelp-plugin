@@ -161,6 +161,7 @@ The scripts print the temporary commit IDs. No tags or releases are created.
 | --- | --- | --- |
 | Resolver on builds 191, 214 and 250 | Rejected drafts, flagged prereleases, an unflagged RC suffix, a missing ref and malformed Git packets. Resolved lightweight and annotated tags. Equal and newer rows did not qualify for an update. | Passed in compiled source. No signed app run. |
 | First run on 0.21.1 | The exact unforced request for incompatible 3.59.2 installed and enabled the advertised commit on an empty host. | **Failed.** |
+| First run on 1.1.0 | On an empty host, a direct unforced request for the incompatible final-package fixture returned code 5026 in 0.88 seconds. No plugin appeared and the entire config stayed unchanged. | Passed refusal and readback. |
 | Settings on 0.21.1 and 0.21.2 | Both installed 3.59.1, then incorrectly accepted 3.59.2. The old dashboard still served 3.59.1 until restart, then reported 3.59.2. Restored 3.59.0 and both profile snapshots. | **Failed.** 0.21.2 reproduced with the exact repository identifier. Full feature counts after each restart were 79, 80, 63 and 79. |
 | Settings on 1.1.0 and 1.1.2 | The original requests installed 3.59.1. The running dashboard initially reported 3.59.0. After restart the candidate reported 82 features with the header and 64 without. Both hosts refused 3.59.2 with code 5026 for the host floor. They served 3.59.1 through another restart. Restoring only the package brought back 3.59.0 with both profiles unchanged. | Passed for installation and cold rollback. Timing and Apple recovery are separate gates. |
 | Settings on main | Installed 3.59.1. Refused 3.59.2 with code 5026 for the host floor. The pin and enabled state survived. The restarted dashboard served 3.59.1 and rollback served 3.59.0. | Partial. See config and transport controls below. |
@@ -192,7 +193,9 @@ observe the late writes and did not send a second install. A real client
 [closes the socket on expiry](https://github.com/promptclickrun/bighelp/blob/dd88b821f43262b464d44f586ab4d422d46a0f5a/Bighelp/DirectHermes/DirectHermesNetworking.swift#L1028-L1036).
 The dashboard activated 82 features and served 64 without negotiation.
 The incompatible update returned 5026 in 1.61 seconds with both profiles
-unchanged. A late readback does not qualify actual app recovery. Require
+unchanged. Another cold restart served 3.59.1. Restoring the backed-up
+package then served 3.59.0 with identical data and configuration.
+A late readback does not qualify actual app recovery. Require
 an operation receipt or reconnect and verify the requested installation
 without automatically resubmitting the mutation.
 
@@ -354,7 +357,7 @@ These checks use synthetic profiles and loopback services. All three packages ha
 | SDK approval presenter on all three | Passed in a fixture | Checked permitted response, refusal of extra scope, replay, binding, offline, no choices and timeout with actual SDK request types. No actual SDK phone transport. |
 | Stored forms from 3.59.0 on all three | Passed | The release wrote a submitted form. Real SDK registry dispatch refused another session, returned it once to the owner, then refused replay. The release reopened the store and verified erasure. Both modes passed. FakeServices separately blocked creating or reading forms on denied reads, denied writes and absent sessions. |
 | Production on 1.1.0, 1.1.2 and main | Blocked | All three packages register 53 tools and 39 hooks in Doctor. The first 1.1.0 run needed a retry after a ten-second timeout under load. On the final export Doctor exited 0, manifest generation refused the entry point and exited 1, and validation exited 1. The validator reported 392 lines of SDK findings per host, seven undeclared hook names and two undeclared middleware names. Several capabilities are in-process only. |
-| Legacy CI on 0.21.1 and 0.21.2 | Partial | The first two packages ran all ten suites with 250 cases each. 233 passed and 17 skipped on 0.21.1. 249 passed and one skipped on 0.21.2. A skip is an outstanding case. |
+| Legacy CI on 0.21.1 and 0.21.2 | Partial | All three packages ran all ten suites with 250 cases each. 233 passed and 17 skipped on 0.21.1. 249 passed and one skipped on 0.21.2. Both lack the tested main-model selector. The earlier host lacks 16 room activity cases. |
 | Approval and store isolation on all five | Passed | Eight cases on each host, including two simultaneous digests for one ID, no delivery for the loser, denied store open and a missing transitive dependency. No fallback after an open failure. |
 | Queued notifications and approvals on all five | Passed | 246 cases per host on the final production module, no skips. Missing, malformed and mismatched alert data failed locally without cancelling another valid send. An overlapping 188-case group including scheduled links, pictures and channel preferences passed on 0.21.2 and main. |
 | Real installer, native clients and companion | Partial | See the linked reports. Preserve the distinctions between preinstalled fixtures, real installer runs, synthetic clients and Apple builds. |
