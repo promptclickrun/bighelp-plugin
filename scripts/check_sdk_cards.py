@@ -37,8 +37,8 @@ def payloads():
 
 
 def contracts(package, work):
-    from hermes_sdk import Plugin
-    from hermes_sdk.testing import FakeServices, TestHost
+    from hermes_sdk import Plugin, ToolError
+    from hermes_sdk.testing import FakePolicy, FakeServices, TestHost
     from hermes_sdk.tools import ArgumentError
 
     sys.path[:0] = [str(package.parent), str(ROOT)]
@@ -103,10 +103,58 @@ def contracts(package, work):
         assert consume()["values"] == answers
         assert consume()["code"] == "already_consumed"
         assert store.get_form_request(REQUEST)["values"] is None
+
+    class Denial(FakePolicy):
+        def check_read(self, path):
+            return "blocked" if refusal == "read" else super().check_read(path)
+
+        def check_write(self, path):
+            return "blocked" if refusal == "write" else super().check_write(path)
+
+    for refusal in ("read", "write", "missing session"):
+        session = "" if refusal == "missing session" else SESSION
+        denied = FakeServices(profile="personal", session_id=session, policy=Denial())
+        with TestHost(sdk.cards(lambda: FIXED, lambda: REQUEST), plugin_id="loopdy", services=denied) as host:
+            for name, inputs in (("bighelp_render_form", json.loads((VECTORS / "valid-form.json").read_text())),
+                                 ("bighelp_await_form_response", {"request_id": REQUEST})):
+                result = host.call_tool(name, inputs)
+                assert isinstance(result, ToolError), (name, refusal)
+                assert not (denied.data_dir / "loopdy.sqlite3").exists()
+    print("Read and write refusals and missing sessions blocked both form operations before storage", flush=True)
     print(f"TestHost passed 14 schemas, {count} renderer vectors, injected keys and form ownership/erasure", flush=True)
 
 
-def dispatch(mode):
+def released_form(release, *, verify=False):
+    """Run in a separate process so no candidate store class can write the release fixture."""
+    sys.path.insert(0, str(release))
+    from loopdy_plugin import tools
+    from loopdy_plugin.store import BighelpStore
+    from loopdy_plugin.version import PLUGIN_VERSION
+
+    assert PLUGIN_VERSION == "3.59.0"
+    assert Path(tools.__file__).resolve().is_relative_to(release)
+    store = BighelpStore(Path(os.environ["HERMES_HOME"]) / "plugin-data/loopdy/loopdy.sqlite3")
+    if verify:
+        assert store.get_form_request(REQUEST)["values"] is None
+        assert store.consume_form_response(request_id=REQUEST, profile="default", session_id=SESSION,
+                                           now=int(datetime.now(timezone.utc).timestamp()))["code"] == "already_consumed"
+        return
+
+    class Registry:
+        def register_tool(self, *, name, handler, **_kwargs):
+            if name == "bighelp_render_form":
+                self.render = handler
+
+    registry = Registry()
+    tools.register(registry, profile="default", store=store, request_id_factory=lambda: REQUEST)
+    registry.render(json.loads((VECTORS / "valid-form.json").read_text()), session_id=SESSION)
+    response = store.submit_form_request(request_id=REQUEST, profile="default", session_id=SESSION,
+                                         idempotency_key="123e4567-e89b-42d3-a456-426614174000",
+                                         values={"departure_day": "friday", "bags": 2})
+    assert response["code"] == "accepted", response["code"]
+
+
+def dispatch(mode, *, upgrade=False):
     # This is a host-side test driver. No loader imports go into the SDK package.
     from hermes_cli import plugins
     from tools.registry import registry
@@ -126,6 +174,12 @@ def dispatch(mode):
             return json.loads(result) if isinstance(result, str) else result
         summary = call("bighelp_render_summary", {"version": 1, "component": "summary", "body": "Ready"})
         assert summary["card"]["body"] == "Ready" and summary["card"]["schema"] == "loopdy.generative_ui"
+        if upgrade:
+            tool = "bighelp_await_form_response"
+            args = {"request_id": REQUEST}
+            assert call(tool, args, "other")["code"] == "owner_mismatch"
+            assert call(tool, args)["values"] == {"departure_day": "friday", "bags": 2}
+            assert call(tool, args)["code"] == "already_consumed"
         payload = json.loads((VECTORS / "valid-form.json").read_text())
         form = call("bighelp_render_form", payload)
         assert "card" in form, form
@@ -146,7 +200,10 @@ def dispatch(mode):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contracts-only", action="store_true")
+    parser.add_argument("--release", type=Path, help="Trusted, unpacked 3.59.0 release for form handoff tests")
     args = parser.parse_args()
+    if args.release and args.contracts_only:
+        parser.error("--release requires real SDK dispatch")
     with tempfile.TemporaryDirectory(prefix="bighelp-sdk-") as folder:
         work = Path(folder)
         os.environ.update(HOME=folder, HERMES_HOME=str(work / "contract"), BIGHELP_TELEMETRY="0",
@@ -170,8 +227,15 @@ def main():
             home = work / mode
             shutil.copytree(package, home / "plugins/loopdy")
             (home / "config.yaml").write_text(f"plugins:\n  enabled: [loopdy]\n  isolation: {mode}\n")
-            run(home, "-c", f"import sys; sys.path.insert(0, {str(ROOT / 'scripts')!r}); "
-                            f"from check_sdk_cards import dispatch; dispatch({mode!r})")
+            driver = (f"import sys; sys.path.insert(0, {str(ROOT / 'scripts')!r}); "
+                      "from check_sdk_cards import dispatch, released_form, Path; ")
+            if args.release:
+                release = f"Path({str(args.release.resolve())!r})"
+                run(home, "-c", driver + f"released_form({release})")
+            run(home, "-c", driver + f"dispatch({mode!r}, upgrade={bool(args.release)})")
+            if args.release:
+                run(home, "-c", driver + f"released_form({release}, verify=True)")
+                print(f"{mode}: 3.59.0 wrote the response and confirmed erasure after SDK consumption", flush=True)
 
 
 if __name__ == "__main__":

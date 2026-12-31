@@ -1,0 +1,268 @@
+# Bighelp on the Hermes Python SDK
+
+**Release blocked.** Bighelp still exports only `register(ctx)`. The isolated SDK package
+under `scripts/sdk_cards` exercises a real subset. It must never replace an installed
+`loopdy`. It has no phone channel, approval delivery, platform, dashboard or upgrade worker.
+A successful check of that package cannot qualify the production plugin.
+
+The [SDK guide](https://hermesagent.com/docs/developer-guide/plugins/sdk-guide) describes a
+catalog submission requirement on January 31, 2027. Bighelp installs from its own GitHub
+release. No runtime cutoff was established. The same guide says the legacy entry takes
+precedence when both exports exist. Keep one production entry until the last required
+capability is supported and tested. Do not hide imports, force the scanner, change the
+user's listener configuration or ship an SDK package that falls back to legacy code.
+
+## Baseline and scope
+
+- Compared the export at `9e8da31bd4425d1da38da3dfae0e3e232c0f61a2` with the actual
+  [3.59.0 release](https://github.com/promptclickrun/bighelp-plugin/commit/d6feff83969a669fd39f3bce7ec38fdc1163f828).
+  Development started at `b216c6de13c9024c85d99bb942b5c84448597a06`. The installable
+  tree keeps the version, manifest, dashboard identity, `loopdy` home, skill prefix,
+  platform, toolset alias, routes, settings and existing store formats.
+- [Generated inventory](HERMES_SDK_INVENTORY.md) lists every tool, hook, middleware
+  registration, CLI leaf, skill, named service, detected outbound RPC, HTTP and WebSocket path,
+  process feature and Hermes module dependency. Run the inventory to get full schemas,
+  platform parameters and source expressions. The scanner counts shipped Python, including
+  the dashboard entry. It finds 120 files and 286 static imports plus 11 literal dynamic
+  references in the release, 122 files and 288 static plus 11 dynamic in the candidate.
+  Both touch 75 files when dynamic references count. Earlier repository-wide estimates
+  used a different file set and module filter. This is an import count, not a measure of
+  how many APIs are portable.
+- No differences in the 53 production tool names, descriptions, argument schemas, async
+  flags, toolset, emoji, 39 hooks across 17 names, four wrappers across two middleware
+  targets, both CLI trees, four skills, prompt, platform options, approval name or
+  140 route patterns. No inbound plugin RPC registration. The eight core RPC methods
+  detected by the scanner are outbound uses. Method strings built dynamically and behavior
+  inside route bodies still require runtime tests.
+- On current main the registration process advertised 82 features versus 80 in the release.
+  The two additions were restored `native-project-git-read-v1` and `native-voice-catalog-v1`.
+  Keep `X-Bighelp-Features: all` and the 64-entry old-client limit. A connected app sees a
+  listener-specific subset. WebSocket observation adds `ticketHeader`. Approval delivery now
+  refuses reused IDs, and the relay aliases turn IDs containing a raw session ID. The
+  original turn stays in the authenticated local event detail. These are observable changes.
+- [Native checks and app requirements](HERMES_SDK_GATEWAY.md) cover the
+  [app draft](https://github.com/promptclickrun/bighelp/pull/1176).
+  [OpenClaw evidence](HERMES_SDK_OPENCLAW.md) and [installer evidence](HERMES_SDK_UPGRADE.md)
+  are independent gates. No live service, external issue or release is part of these tests.
+
+## Version policy
+
+Use **Hermes 1.1.0 or later for the isolated SDK experiment only**. The
+[public reference](https://hermesagent.com/docs/developer-guide/plugins/sdk) and
+[versioned SDK](https://github.com/NousResearch/hermes-agent/tree/v1.1.0/hermes_sdk)
+are the baseline for the mappings below. The compared revisions are reproducibility
+inputs, never runtime pins.
+
+| Hermes | Tested source | Purpose |
+| --- | --- | --- |
+| 0.21.1 | `8226c2f6a283c48fb97c1750a0ec2907739146d0` | Existing plugin compatibility floor |
+| 0.21.2 | `1c671beab29164d8931c5d01c5739502267089d8` | Second legacy CI target |
+| 1.1.0 | `064c0c9df2d1df27a813b5978bcd11fd757dcb2d` | Earliest SDK host exercised |
+| 1.1.2 | `d8778557d325ba4ad5c7da02ec9717c7e7b72e66` | Released SDK comparison |
+| main | `2785c352a15684e0a0c4c16790c4dd5d2ce31bcf` | Current source snapshot |
+
+A future production SDK floor is **unknown**. Raise it only after the required host
+contracts land and work on the actual minimum. Keep the supported legacy distribution
+compatible with 0.21.1 while old clients fetch the global latest. Both old installers can
+replace a working copy with a future-floor package even when Doctor refuses it. A
+tagless source checkout can also report an unknown base version. Admission must happen
+before changing files across all paths. Preserve a working copy and data through
+incompatible updates and rollback without per-user configuration.
+
+The [legacy storage guide](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/apps/docs/content/en/developer-guide/plugins/index.md#hermes_state-deprecated-use-the-storage-interface)
+documents `persistence_assembly` and the compatibility modules through 1.2, with removal
+no earlier than 1.3. The older modules already lack some individual methods. This draft
+uses read-only readers and a scoped reaction writer on newer legacy hosts. It selects
+the earlier storage interface only when the newer module is absent. A failed open must
+never try another store or another profile. Voice discovery uses Hermes' profile-scoped
+provider registry with configured command precedence. Neither bridge belongs in the
+SDK package. The remaining state readers, old SQL and lifecycle workarounds need host
+support before the entry point can change.
+
+## Feature and boundary matrix
+
+The public candidates below refer to the 1.1.0 baseline unless stated otherwise.
+**Exercised** means the named check ran. **Partial** identifies a usable declaration
+with remaining semantic or integration work. **Missing** means no equivalent was
+found on any of the three SDK revisions. **Unverified** includes live or simulator
+behavior outside the fixture. Each row must reach verified parity before release.
+
+| Surface and legacy dependency | Closest public contract | Evidence and remaining gate |
+| --- | --- | --- |
+| Loader, per-profile data, registration and unload | `Plugin`, `setup`, `SetupContext.on_cleanup`, `spawn`, `Services.profile`, `data_dir`, `legacy_data_dir`, `process_role` | **Partial.** The card package runs through the actual SDK loader in both modes. Discovery and activation differ. Prove one owner per profile, reload fencing, migrations, resource cleanup and restart of pending work. Legacy registration still wins at the root. |
+| 13 display renderers and form response retrieval | `Plugin.tool`, `ToolParams`, `ToolCall.session_id`, `services.policy` | **Exercised.** All 14 use shared production handlers. TestHost checks 23 input vectors, forged context keys, wrong profile and session, one consume and answer erasure. Real dispatch checks summary and stored form retrieval. SDK emits empty `required` for the four v1 tools where legacy omits it. Typed arguments can reject bad input earlier. Literal schema and error parity remain gates. |
+| Remaining 39 tools including native object cards, saved UI, drafts, photos, HTML apps and Spaces | `Plugin.tool(toolset="bighelp")`, injected call context, `services.events`, `services.state` | **Partial.** Preserve wire schemas `loopdy.card` and `loopdy.generative_ui`, rendered-object eligibility, refusal codes, per-turn attribution, retention and the `loopdy` saved-selection alias. SDK may not silently broaden an available toolset. No matching declaration for the global toolset alias was found. |
+| Tool-request observers and phone execution in `native_device_tools` | `Plugin.middleware(middleware.tool_request)`, `middleware.tool_execution`, `tool.observe_call`, `Next` and `Forward` | **Missing owner transport.** Preserve all 13 iPhone tools, per-kind permission requests, leases, location, waiting, profile and active-session checks. An observer must preserve arguments and approvals. Call downstream once for unhandled calls. The dashboard and default session gateway do not share the lease in the real tests. |
+| Approvals, secure input, templates, catalog and workflow mutations | `Plugin.approval_transport`, `ApprovalRequest.respond`, `approval.requested/resolved`, `tool.before_call` | **Partial.** The unchanged presenter interface runs with real SDK request types. A synthetic answer checks scope, denial, offline and timeout. Current transport registration requires in-process ownership. A hook or choice dialog cannot replace host-owned approval for an action inside a tool or the secret-capture callback. Test digest, owner, deadlines and late replies on the actual app. |
+| Push, pairing, device settings, encrypted notification subscriptions, quiet hours, live alerts, delivery links and Live Activities | `turn`, `stream`, `model.request`, `tool` and `approval` observations, `services.redaction`, `http`, declared secrets | **Partial.** Legacy tests cover subscription, device-specific encryption, retries, expiry and retirement. Missing verified request identity, authorization over a sibling, cross-process observations, exact delivery filters and host receipts. Real APNs and notification extension delivery are unverified. Preserve existing recipient keys and grant identities. |
+| Browser previews and shopping rewrites | `model.output` with `hold_stream=True`, `tool.finished`, `policy` | **Semantics change.** The SDK composes transforms and can withhold a reply on failure. The legacy first nonempty rewrite wins. Preserve one combined rewrite, original reply identity, media provenance, safe navigation and per-chat browser ownership. The SDK has no equivalent browser supervisor. Test competing transforms, streaming, failures and replay. |
+| Feed, Ideas, Goals, categories, user feedback, activity, People, team, app state and templates | Profile data directory, `services.state`, session facts, `turn.before_start`, `turn.reply_ready`, `turn.end` and kanban hooks | **Partial.** Fixture writes and matching revisions on one profile cannot authorize another. Keep stable IDs, conditional requests, agent-scoped storage and ETags. The same turn ID must be isolated across hosts and people. The hooks inventory distinguishes `turn.end` from `session.close`. |
+| Room member activity, typing, agent chat, background work, Today and deliveries | `gateway.room.member_activity`, `stream.delta`, `subagent.started/stopped`, `services.sessions` | **Missing.** SDK stream observations can drop older deltas. No authoritative owner stream, room-membership lookup, live lease status, worker progress, process output or resume/interrupt clients. Preserve revocation, ordering and gap recovery. |
+| Durable chats, reactions, Bot Chat, transcript append, history and compression | `SessionReader.get/list/lineage/transcript/last_messages/usage` and `SessionService.post` | **Missing.** Reads are scoped to the current profile. A posted message does not supply exact row edits, reactions, hidden chat creation, creation receipts, compression ownership, atomic voice append or an active-turn lease. `durable_sessions.py` still contains legacy lifecycle rebinding and a private read. Keep these out of the SDK path. |
+| Platform, target parser, standalone sending and scheduled delivery | `Plugin.platform`, `Platform`, `PlatformTraits`, `standalone_send`, `parse_target`, `config_connected` | **Partial.** Preserve `loopdy`, `LOOPDY_HOME_TARGET`, target validation, registration checks, PII-safe behavior, update-command refusal, 100,000 character limit and intact card envelopes. Test selection, retries and adapter cleanup. A platform and live approval transport cannot simply move into host isolation. |
+| CLI, skills, per-session prompt and RPC | `Plugin.cli_command`, `CliArgument`, `CliUI`, `Plugin.skill`, `system_prompt_section`, `PromptSession`, `Plugin.rpc` | **Partial.** Two names with 19 leaves each, four skills and one frozen section. Preserve unlisted alias, flags, input, JSON, exit codes and prompt budget. Include shell-free scheduled `space update` input. Declaring a plugin RPC does not grant access to existing host RPCs. |
+| Native API, profiles, workspaces, project Git, uploads, media and computer screen | `DashboardBackend.build_router(DashboardServices)`, request-bound `services`, `profiles`, `profile_home`, `policy`, `media` | **Missing.** Profile names do not confer authority. A buffered HTTP bridge cannot serve every socket or prove a person's identity. Scope each read and write, enforce path and upload limits, preserve file grants, symlink checks, chat-owned workspace, signed upgrade and separate screen ticket. The app draft adds no token to the plugin. |
+| Workflow runs, schedules, routines, cron delivery, code review and Spaces | `services.cron`, `services.tools.call`, `services.llm`, setup tasks | **Missing.** SDK cron owns only plugin-created jobs. Existing user jobs, no-agent scripts, scheduler ownership, worker execution, approvals and structured results cannot be replaced with model prompts. Verify cancellation, idempotence and durable resume. |
+| Provider usage, sign-in, Composio, vault, live voice, speech catalog and media | `services.models`, `backends`, `oauth`, `mcp`, `llm`, `media` and `Plugin.speech` | **Missing.** Plugin OAuth applies to declared origins. Registering a speech backend cannot list or authorize another provider. No supported general login, usage, quota, delegated provider stream or command credential capture. Fixture tests only. Keep selected accounts, blocked-provider policy and refresh authority in Hermes. |
+| Skill import, marketplace, plugin links, host restart, updater and diagnostics | `services.skills`, `inventory`, `cli_prefix`, `host_settings` and `policy` | **Missing.** Discovery provides no authorized skill installation, trusted scanner transaction, plugin replacement or restart. Keep explicit policy refusal, old installations, diagnostics privacy and opt-out. No remote host management in this draft. |
+| OpenClaw companion and mixed connections | Host-independent card and store library | **Exercised separately.** The optional worker must import without Hermes. Keep the actual OpenClaw transport, tool allowlist, operator authorization, profile roots and independent connection identity. Existing differences and coverage are in the companion report. |
+
+## Minimal host changes for review
+
+These are proposals only. The names below do not exist as implemented contracts. Request
+an upstream review separately before filing anything. Prefer a host-owned implementation
+of each operation. Avoid generic access to core RPC, arbitrary profile overrides, raw
+credentials, unchecked paths or unmanaged subprocesses. A refusal must leave the relevant
+profile, pending decisions and installed plugin intact.
+
+1. **Authenticated dashboard delegation.** Extend
+   [DashboardServices](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_cli/plugin_events.py#L73-L106)
+   with `request_identity() -> Principal | None` and `for_profile(name, operation) -> Services`.
+   Hermes derives a stable opaque subject, auth class and effective profile from the admitted
+   request. Check the named operation, user grant, plugin enablement and profile ownership on
+   every call, including background use after revocation. Reject a bare admission bit or a
+   client-supplied identity. Test two listeners, two users, matching chat IDs, stale ETags,
+   disabled siblings and revoked grants. The same identity must survive isolation.
+2. **Phone and event handoff.** Add `ctx.session.request_device(kind, payload, timeout)`
+   and a dashboard-side `devices.connect(kinds)` lease with `receive` and `respond`.
+   Hermes binds the principal, profile, session, turn, call and generation after normal
+   tool authorization. Use one completion, bounded frames, deadline, cancellation and
+   disconnect revocation. Reject cross-profile responses, replay, stale generations and
+   ambiguous phones. Give observers a bounded ordered `session.events(since)` stream
+   with gap signalling. Verify gateway, serve and hosted delivery without a second
+   credential store. Extend one-use plugin socket tickets to all admitted listeners.
+3. **Human decisions.** Add `ToolCall.request_approval(action, reason, rule_key) -> bool`
+   with the legacy scope and deadline semantics. Add `ToolCall.capture_secret(name, purpose)`
+   returning only a bounded outcome such as saved, denied, unavailable or cancelled.
+   Hermes handles the prompt, provider-name restrictions, allowlisting and persistence.
+   Test no interactive client, blocked provider key, late response and reconnect. No value
+   enters prompts, logs, tool responses or plugin storage. A descriptive approval
+   [presenter](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_sdk/surface.py#L28-L56)
+   is a separate capability from requesting approval.
+4. **Owned conversations.** Extend [session access](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_sdk/services.py#L751-L890)
+   with `open_bot_chat(idempotency_key)`, `inspect(session)`, `react(user_row, emoji)`,
+   `append_voice(items, idempotency_key)` and `interrupt(expected_turn)`. Bind all writes
+   to the current owner and compression lineage. Report busy rather than interleaving
+   transcript rows. Supply an opaque authorized workspace handle and bounded activity,
+   room and delivery snapshots. Add a host-defined `keep_resumable` source policy for
+   automatic disconnect reasons and pending child work. Preserve explicit archive,
+   close, delete and retention. Test a disconnected phone, concurrent work, a compressed
+   hidden chat and retried writes without patching host methods.
+5. **Scheduling and workflow ownership.** Extend
+   [CronService](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_sdk/services.py#L920-L1031)
+   with `adopt(job_id, expected_revision)` only for proven former plugin ownership,
+   `run_action(registered_action, inputs, schedule)` and a scoped execution receipt.
+   User-owned jobs stay under a separate authenticated management permission. Run
+   declared actions through the host's sandbox, review and approval path. Preserve
+   existing job IDs, schedules, delivery targets, inspectable outcomes and cancellation
+   across reloads. Test changed scripts, unowned jobs and crash recovery.
+6. **Provider operations.** Add `providers.catalog(kind)`, `usage(provider)`,
+   `begin_sign_in(provider) -> operation_id` and `open_live_voice(provider, options)`
+   for explicitly authorized app requests. Hermes chooses the configured backend and
+   owns endpoint validation, account selection, refresh and any ephemeral media grant.
+   Return sanitized catalog, status and usage DTOs. A plugin's own
+   [OAuth service](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_sdk/services.py#L692-L750)
+   cannot act as the profile's provider. Exercise expiry, refusal and simultaneous
+   accounts without exposing tokens or changing selected credentials.
+7. **Media and browser ownership.** Add `media.accept_upload(handle, limits)` and
+   `session.browser_preview(authorized_ref)` with per-request policy checks,
+   size and origin limits, immutable content references and revocation. Retain file
+   grants and reject links, path replacements and attempts to reach another session.
+   Expose an original-response view or a first-rewrite mode on
+   [model.output](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/apps/docs/content/en/developer-guide/plugins/sdk-guide.md#L61-L68)
+   if tested SDK composition cannot preserve shopping and preview behavior.
+8. **Installation and declaration compatibility.** Support declarative
+   `toolset_aliases={"loopdy":"bighelp"}` scoped to the plugin's tools and existing
+   selections. Keep old CLI scripts and hidden aliases, bounded standard input for
+   scheduled actions and the legacy platform's update refusal. Add a host-scanned
+   `skills.install(upload, expected_digest)` with transaction rollback, explicit
+   approval on an ask verdict and no partial files. Use the
+   [self-update proposal](HERMES_SDK_UPGRADE.md#proposed-host-contract-and-rollout) for
+   compatible selection, restart consent and rollback. Test old clients that install
+   the latest custom Git release directly.
+
+## Reproduce
+
+Use a disposable Linux or Mac checkout of Hermes per revision and a separate home for
+each command group. Verify the reported base version before trusting an admission check.
+Keep the official release tags available in the disposable Hermes clone. Use the host's
+dependency lock, matching Python and the plugin's `tests/requirements.txt`. Use Python
+3.14 for the three modern clones and 3.12 for the older compatibility jobs. Never do
+this in the profile or checkout serving an actual user. No provider or relay credentials
+are required.
+
+~~~bash
+# Run in a clean checkout of this branch. H is the absolute Hermes source path.
+work=$(mktemp -d)
+export HOME="$work/home" HERMES_HOME="$work/profile" TMPDIR="$work"
+mkdir -p "$HOME" "$HERMES_HOME"
+export BIGHELP_TELEMETRY=0 HERMES_DISABLE_LAZY_INSTALLS=1
+export PYTHONPATH="$H:$PWD:$PWD/tests" PATH="$H/.venv/bin:$PATH"
+export USER=fixture_user LOGNAME=fixture_user
+python scripts/publish_release.py --export "$work/candidate" --source HEAD
+mkdir "$work/release"
+git archive d6feff83969a669fd39f3bce7ec38fdc1163f828 | tar -x -C "$work/release"
+
+# Use the current main host for this specific comparison.
+python scripts/sdk_inventory.py --source "$work/release" --output "$work/before.json"
+python scripts/sdk_inventory.py --source "$work/candidate" --output "$work/after.json" \
+    --compare "$work/before.json" --restored-feature native-project-git-read-v1 \
+    --restored-feature native-voice-catalog-v1 --markdown "$work/inventory.md"
+diff -u docs/HERMES_SDK_INVENTORY.md "$work/inventory.md"
+
+# Run on each modern host. The last two production commands currently fail.
+python scripts/check_sdk_cards.py --release "$work/release"
+python scripts/check_sdk_approval.py
+python -m hermes_cli.main plugins doctor "$work/candidate" --ci
+python -m hermes_cli.main plugins manifest "$work/candidate" --check
+python -m hermes_cli.main plugins validate "$work/candidate" --require-sdk
+~~~
+
+`check_sdk_cards.py` stages only shared dependencies and a single SDK export in a new
+directory. It compares the regenerated manifest byte for byte, runs the official
+`--check` and `--require-sdk` checks, and invokes real registry dispatch in separate
+processes with each isolation mode. It checks the module location so an accidental
+in-process fallback cannot pass the host case. The host's loader and registry are used
+in the external test driver only. `check_sdk_approval.py` calls the registered presenter
+with public SDK requests and a synthetic delivery callback. That check does not activate
+an approval transport in a real SDK plugin.
+
+~~~bash
+# In fresh homes with the environment above
+python -m unittest discover -s tests -v        # each modern Hermes clone
+python scripts/runtime_plan.py                 # each 0.21 compatibility clone
+python -m unittest test_approval test_store test_dashboard_api -v
+python -m unittest test_managed_approval_notifications test_managed_sealed_alerts \
+    test_managed_notifications test_managed_question_notifications test_alert_kinds \
+    test_live_alerts test_card_notification_previews test_quiet_hours -v
+~~~
+
+The compatibility plan runs ten production suites. Installation and publisher tests
+use local fixture repositories. Allow enough space for the host's managed dependencies.
+See the upgrade report for an offline cache. Do not relax the production scanner,
+increase installer timeouts or use a live checkout to make a test pass.
+
+## Validation record
+
+These checks use synthetic profiles and loopback services. The shipping file set is
+139 files with Git tree `71edd1ed1ef26691781b6fc15fb61e2961340bed`. The first
+round used `799cda7b` (tree `e3554f1b5124c0ffa24131b53edfb1702f09723a`).
+The only subsequent production changes were the screen bridge and observation
+response. A new client can now present the screen proof in a dedicated header so
+a query log cannot record it. The previous spelling never shipped.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| SDK subset on 1.1.0, 1.1.2 and main | Passed | Identical regenerated manifests. Official check, validation, 14 normalized schemas, 23 vectors, forged keys and form ownership. Real discovery and registry dispatch in both isolation modes. The SDK subset is unchanged between the two exports. |
+| SDK approval presenter on all three | Passed in a fixture | Checked permitted response, refusal of extra scope, replay, binding, offline, no choices and timeout with actual SDK request types. No actual SDK phone transport. |
+| Production on 1.1.0, 1.1.2 and main | Blocked | The first export registers 53 tools and 39 hooks in Doctor. 1.1.0 needed a retry after a ten-second timeout under load. Production manifest generation refused the entry point. The validator reported 392 lines of SDK findings per host, seven undeclared hook names and two undeclared middleware names. Several capabilities are in-process only. |
+| Legacy CI on 0.21.1 and 0.21.2 | Partial | The first ten-suite runs discovered 250 cases each. 233 passed and 17 skipped on 0.21.1. 249 passed and one skipped on 0.21.2. A skip is an outstanding case. |
+| Real installer, native clients and companion | Partial | See the linked reports. Preserve the distinctions between preinstalled fixtures, real installer runs, synthetic clients and Apple builds. |
+
+The first main regression run during development discovered 2,570 cases with four
+failures, ten errors and 19 skips. These exposed stale command formatters, middleware
+fixtures, a telemetry code, channel subscriptions, a missing-CLI assumption, Linux
+process cleanup and the installer timing out. A repeat was stopped when placing all
+temporary test homes under `~/.hermes` changed profile resolution. Use a separate
+temporary root and keep the dependency cache scoped to the installer. A targeted
+rerun is insufficient for acceptance.
