@@ -10,6 +10,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import unittest
 
@@ -302,7 +303,14 @@ class CodeRunTests(unittest.TestCase):
 
     def approve(self, run_id: str, gh: Path | None) -> dict:
         run = self.to_review(run_id)
-        path = "/usr/bin:/bin" if gh is None else f"{gh}:/usr/bin:/bin"
+        if gh is None:
+            # CI images may already have a signed-in gh in /usr/bin.
+            tools = self.engine.home / "git-only"
+            tools.mkdir()
+            (tools / "git").symlink_to(shutil.which("git"))
+            path = str(tools)
+        else:
+            path = f"{gh}:/usr/bin:/bin"
         self.engine.coordinator.environ["PATH"] = path
         self.store.signoff(run_id, "review", "approve", run["signoff"]["sha256"], "")
         return self.engine.wait(run_id, lambda run: run["state"] in ("succeeded", "waiting_for_you", "failed",

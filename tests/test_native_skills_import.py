@@ -323,7 +323,7 @@ class SkillImportTests(unittest.TestCase):
                             "assets/logo.png": PNG})
 
         def scan_when(path):
-            def scan(skill_dir):
+            def scan(skill_dir, *guard_context):
                 return "Security scan blocked this skill (1 finding):\nreport for " + str(skill_dir) \
                     if (Path(skill_dir) / path).exists() else None
             return scan

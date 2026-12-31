@@ -344,7 +344,7 @@ class HermesProfileTests(unittest.TestCase):
     """Creation goes through Hermes' public profile helpers in a throwaway home."""
 
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(dir="/private/tmp")
+        temporary = tempfile.TemporaryDirectory(dir="/private/tmp" if Path("/private/tmp").is_dir() else None)
         self.addCleanup(temporary.cleanup)
         self.home = Path(temporary.name) / "hermes"
         self.home.mkdir()

@@ -337,7 +337,10 @@ class HermesPluginSocketGateTests(ComputerScreenTestCase):
         # Mounted as Hermes mounts a plugin router, with its profile scope dependency.
         app.include_router(native_api.router, prefix="/api/plugins/loopdy",
                            dependencies=[Depends(_plugin_route_secret_scope)])
-        self.client = TestClient(PluginApiWebSocketGate(app))
+        # Mount the middleware on the ASGI app so the gate sees its auth state.
+        app.state.auth_required = self.auth_gate
+        app.add_middleware(PluginApiWebSocketGate)
+        self.client = TestClient(app)
         self.addCleanup(self.client.close)
         # The test client's peer is not an address. A loopback peer is what a local app has.
         peer = patch("hermes_cli.web_server_boundary.ws_client_reason", return_value=None)

@@ -21,7 +21,7 @@ class PluginLinkTests(unittest.TestCase):
     "Two workspace members are both named `weather-mem`"."""
 
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix="loopdy-plugin-links-", dir="/private/tmp")).resolve()
+        self.root = Path(tempfile.mkdtemp(prefix="loopdy-plugin-links-", dir="/private/tmp" if Path("/private/tmp").is_dir() else None)).resolve()
         self.addCleanup(shutil.rmtree, self.root, True)
         self.default = self.root / "home" / "plugins"
         self.agent = self.root / "home" / "profiles" / "ralph" / "plugins"

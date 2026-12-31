@@ -564,7 +564,8 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(register_middleware(Context(), hub=Hub()))
         callback = callbacks[-1][1]
-        manager = SimpleNamespace(_middleware={"tool_execution": [callback]})
+        handlers = {"tool_execution": [callback]}
+        manager = SimpleNamespace(_middleware=handlers, middleware_callbacks=handlers.__getitem__)
         with patch.dict(sys.modules, {
             "model_tools": SimpleNamespace(_run_async=lambda coroutine: asyncio.run(coroutine)),
         }), patch("hermes_cli.plugins.get_plugin_manager", return_value=manager):
@@ -588,7 +589,8 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(register_middleware(Context(), hub=SimpleNamespace()))
         callback = callbacks[-1][1]
-        manager = SimpleNamespace(_middleware={"tool_execution": [callback]})
+        handlers = {"tool_execution": [callback]}
+        manager = SimpleNamespace(_middleware=handlers, middleware_callbacks=handlers.__getitem__)
         calls: list = []
 
         def downstream(payload):

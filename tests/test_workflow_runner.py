@@ -57,7 +57,13 @@ def alive(pid: int) -> bool:
         waited, _ = os.waitpid(pid, os.WNOHANG)
         return waited == 0
     except ChildProcessError:
-        return True
+        # A parentless child can remain a zombie under a container's PID 1.
+        # Linux still accepts signal 0 for a zombie that has already exited.
+        try:
+            state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        except (OSError, IndexError):
+            return True
+        return state != "Z"
 
 
 class RealProcessTests(unittest.TestCase):

@@ -35,7 +35,7 @@ def hermes_chat_gateway(cwd=None, error=None):
 
 class WorkspaceRootTests(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="loopdy-workspace-root-", dir="/private/tmp")
+        temporary = tempfile.TemporaryDirectory(prefix="loopdy-workspace-root-", dir="/private/tmp" if Path("/private/tmp").is_dir() else None)
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name).resolve()
         self.hermes = self.base / "hermes"

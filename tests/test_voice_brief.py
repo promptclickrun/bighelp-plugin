@@ -111,7 +111,7 @@ class VoiceBriefTests(unittest.TestCase):
         self.assertTrue(voice_brief.build("   ", "", delegation="tools").startswith("You are your assistant."))
 
     def test_soul_is_read_from_the_profile_and_never_through_a_link(self):
-        with tempfile.TemporaryDirectory(dir="/private/tmp") as folder:
+        with tempfile.TemporaryDirectory(dir="/private/tmp" if Path("/private/tmp").is_dir() else None) as folder:
             home = Path(folder)
             with mock.patch("hermes_cli.profiles.get_profile_dir", return_value=home):
                 self.assertEqual(voice_brief.read_soul("juniper"), "")
