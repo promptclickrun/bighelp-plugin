@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from hermes_state import SessionDB
 
@@ -37,6 +37,35 @@ class ProfileStoreTests(unittest.TestCase):
             open_profile_store("missing", lambda store: store)
         with self.assertRaises(LookupError):
             open_profile_store("default", lambda store: store, read_only=False)
+
+    def test_an_unavailable_reader_never_opens_a_different_store(self):
+        from loopdy_plugin import session_state
+
+        path = self.home / "state.db"
+        path.touch()
+        host = Mock()
+        host.open_persistence_reader.side_effect = PermissionError()
+        callback = Mock()
+        with patch.object(session_state, "persistence", return_value=host), \
+                patch("hermes_state.SessionDB") as older, self.assertRaises(PermissionError):
+            session_state.open_profile_store("default", callback)
+        host.open_persistence_reader.assert_called_once_with(path)
+        older.assert_not_called()
+        callback.assert_not_called()
+
+    def test_a_broken_storage_dependency_is_not_an_older_hermes(self):
+        from loopdy_plugin import session_state
+
+        original = __import__
+
+        def broken(name, *args, **kwargs):
+            if name == "persistence_assembly":
+                raise ModuleNotFoundError(name="missing_storage_dependency")
+            return original(name, *args, **kwargs)
+
+        with patch("builtins.__import__", side_effect=broken), self.assertRaises(ModuleNotFoundError) as failure:
+            session_state.persistence()
+        self.assertEqual(failure.exception.name, "missing_storage_dependency")
 
 
 if __name__ == "__main__":

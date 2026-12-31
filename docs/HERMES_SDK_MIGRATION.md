@@ -103,9 +103,33 @@ behavior outside the fixture. Each row must reach verified parity before release
 | CLI, skills, per-session prompt and RPC | `Plugin.cli_command`, `CliArgument`, `CliUI`, `Plugin.skill`, `system_prompt_section`, `PromptSession`, `Plugin.rpc` | **Partial.** Two names with 19 leaves each, four skills and one frozen section. Preserve unlisted alias, flags, input, JSON, exit codes and prompt budget. Include shell-free scheduled `space update` input. Declaring a plugin RPC does not grant access to existing host RPCs. |
 | Native API, profiles, workspaces, project Git, uploads, media and computer screen | `DashboardBackend.build_router(DashboardServices)`, request-bound `services`, `profiles`, `profile_home`, `policy`, `media` | **Missing.** Profile names do not confer authority. A buffered HTTP bridge cannot serve every socket or prove a person's identity. Scope each read and write, enforce path and upload limits, preserve file grants, symlink checks, chat-owned workspace, signed upgrade and separate screen ticket. The app draft adds no token to the plugin. |
 | Workflow runs, schedules, routines, cron delivery, code review and Spaces | `services.cron`, `services.tools.call`, `services.llm`, setup tasks | **Missing.** SDK cron owns only plugin-created jobs. Existing user jobs, no-agent scripts, scheduler ownership, worker execution, approvals and structured results cannot be replaced with model prompts. Verify cancellation, idempotence and durable resume. |
-| Provider usage, sign-in, Composio, vault, live voice, speech catalog and media | `services.models`, `backends`, `oauth`, `mcp`, `llm`, `media` and `Plugin.speech` | **Missing.** Plugin OAuth applies to declared origins. Registering a speech backend cannot list or authorize another provider. No supported general login, usage, quota, delegated provider stream or command credential capture. Fixture tests only. Keep selected accounts, blocked-provider policy and refresh authority in Hermes. |
+| Account limits, CLI usage and provider selection | `services.models.account_usage`, `providers`, `route` and `SessionReader.usage` | **Partial.** The public service can read account windows without refreshing sign-in. Two synthetic window conversions matched the app. Local CLI comparisons, extra balances, reset credits and per-account attribution remain unresolved. Keep selected accounts and refresh authority with the host. |
+| Sign-in, Composio, vault, live voice, speech catalog and media | `backends`, `oauth`, `mcp`, `llm`, `media.settings/transcribe/synthesize/stream_pcm` and `Plugin.speech` | **Partial.** Plugin OAuth applies to declared origins. Configured speech playback cannot replace a bidirectional voice conversation, expose a provider's voice catalog or authorize another provider. No supported general login, delegated live session or command credential capture was found. Fixture tests only. |
 | Skill import, marketplace, plugin links, host restart, updater and diagnostics | `services.skills`, `inventory`, `cli_prefix`, `host_settings` and `policy` | **Missing.** Discovery provides no authorized skill installation, trusted scanner transaction, plugin replacement or restart. Keep explicit policy refusal, old installations, diagnostics privacy and opt-out. No remote host management in this draft. |
 | OpenClaw companion and mixed connections | Host-independent card and store library | **Exercised separately.** The optional worker must import without Hermes. Keep the actual OpenClaw transport, tool allowlist, operator authorization, profile roots and independent connection identity. Existing differences and coverage are in the companion report. |
+
+### Why current alternatives change behavior
+
+The default standalone [socket relay](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_cli/web_server_session_relay.py#L42-L100)
+accepts a chat in a different process from the native HTTP routes.
+[Phone leases](../loopdy_plugin/native_device_tools.py#L1221-L1242) are shared inside one
+process. [Profile lookup](../loopdy_plugin/native_device_tools.py#L1254-L1304) refuses
+missing or ambiguous registrations. A difference of 14 advertised capabilities matches
+the device group, but the initial cold start did not prove the reason for the difference.
+Legacy [client requests](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/gateway/session_plugin_rpc.py#L69-L103)
+try attached viewers in order. They cannot bind the existing phone's lease or generation.
+The [app](https://github.com/promptclickrun/bighelp/blob/cc81ec3442e17cecb11d38eb969f8600903654b7/Bighelp/Permissions/NativeDeviceToolSession.swift#L307-L331)
+uses authenticated HTTP. Broadcasting a request to every viewer would disclose it.
+[Per-turn secret capture](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/gateway/session_secret_prompt.py#L27-L52)
+stays in the gateway. The plugin's old global capture check cannot see that turn binding.
+
+[Account usage](https://github.com/NousResearch/hermes-agent/blob/v1.1.0/hermes_sdk/models.py#L134-L160)
+has public typed windows, epoch reset times, plan and model shares. The
+[host adapter](https://github.com/NousResearch/hermes-agent/blob/2785c352a15684e0a0c4c16790c4dd5d2ce31bcf/hermes_cli/plugin_sdk/facts.py#L342-L348)
+uses a read-only lookup. The existing [usage reader](../loopdy_plugin/provider_usage.py#L600-L655)
+compares CLI and host account IDs locally and uses provider-specific credit fields.
+It cannot consume the public result unchanged. Treat an unknown account relation as
+unresolved. Never infer equality from a provider name or request raw credentials.
 
 ## Minimal host changes for review
 
@@ -156,7 +180,10 @@ profile, pending decisions and installed plugin intact.
    declared actions through the host's sandbox, review and approval path. Preserve
    existing job IDs, schedules, delivery targets, inspectable outcomes and cancellation
    across reloads. Test changed scripts, unowned jobs and crash recovery.
-6. **Provider operations.** Add `providers.catalog(kind)`, `usage(provider)`,
+6. **Provider operations.** Extend `AccountUsage` with optional typed credit balance,
+   remaining resets and a host-computed `cli_account_match` of same, different or unknown.
+   Compare only locally authorized accounts. Never return their identifiers. Add
+   `providers.catalog(kind)` for speech backends,
    `begin_sign_in(provider) -> operation_id` and `open_live_voice(provider, options)`
    for explicitly authorized app requests. Hermes chooses the configured backend and
    owns endpoint validation, account selection, refresh and any ephemeral media grant.
@@ -213,6 +240,7 @@ diff -u docs/HERMES_SDK_INVENTORY.md "$work/inventory.md"
 # Run on each modern host. The last two production commands currently fail.
 python scripts/check_sdk_cards.py --release "$work/release"
 python scripts/check_sdk_approval.py
+python scripts/check_sdk_usage.py
 python -m hermes_cli.main plugins doctor "$work/candidate" --ci
 python -m hermes_cli.main plugins manifest "$work/candidate" --check
 python -m hermes_cli.main plugins validate "$work/candidate" --require-sdk
@@ -225,13 +253,15 @@ processes with each isolation mode. It checks the module location so an accident
 in-process fallback cannot pass the host case. The host's loader and registry are used
 in the external test driver only. `check_sdk_approval.py` calls the registered presenter
 with public SDK requests and a synthetic delivery callback. That check does not activate
-an approval transport in a real SDK plugin.
+an approval transport in a real SDK plugin. The usage comparison uses SDK data types
+and synthetic numbers only. Its success includes demonstrating missing fields.
 
 ~~~bash
 # In fresh homes with the environment above
 python -m unittest discover -s tests -v        # each modern Hermes clone
 python scripts/runtime_plan.py                 # each 0.21 compatibility clone
 python -m unittest test_approval test_store test_dashboard_api -v
+python -m unittest test_chat_activity test_browser_previews test_session_state test_approval -v
 python -m unittest test_managed_approval_notifications test_managed_sealed_alerts \
     test_managed_notifications test_managed_question_notifications test_alert_kinds \
     test_live_alerts test_card_notification_previews test_quiet_hours -v
@@ -255,8 +285,10 @@ a query log cannot record it. The previous spelling never shipped.
 | --- | --- | --- |
 | SDK subset on 1.1.0, 1.1.2 and main | Passed | Identical regenerated manifests. Official check, validation, 14 normalized schemas, 23 vectors, forged keys and form ownership. Real discovery and registry dispatch in both isolation modes. The SDK subset is unchanged between the two exports. |
 | SDK approval presenter on all three | Passed in a fixture | Checked permitted response, refusal of extra scope, replay, binding, offline, no choices and timeout with actual SDK request types. No actual SDK phone transport. |
-| Production on 1.1.0, 1.1.2 and main | Blocked | The first export registers 53 tools and 39 hooks in Doctor. 1.1.0 needed a retry after a ten-second timeout under load. Production manifest generation refused the entry point. The validator reported 392 lines of SDK findings per host, seven undeclared hook names and two undeclared middleware names. Several capabilities are in-process only. |
-| Legacy CI on 0.21.1 and 0.21.2 | Partial | The first ten-suite runs discovered 250 cases each. 233 passed and 17 skipped on 0.21.1. 249 passed and one skipped on 0.21.2. A skip is an outstanding case. |
+| Stored forms from 3.59.0 on all three | Passed | The release wrote a submitted form. Real SDK registry dispatch refused another session, returned it once to the owner, then refused replay. The release reopened the store and verified erasure. Both modes passed. FakeServices separately blocked creating or reading forms on denied reads, denied writes and absent sessions. |
+| Production on 1.1.0, 1.1.2 and main | Blocked | Both exports register 53 tools and 39 hooks in Doctor. The first 1.1.0 run needed a retry after a ten-second timeout under load. Production manifest generation refused the entry point. The validator reported 392 lines of SDK findings per host, seven undeclared hook names and two undeclared middleware names. Several capabilities are in-process only. |
+| Legacy CI on 0.21.1 and 0.21.2 | Partial | Both rounds ran all ten suites with 250 cases each. 233 passed and 17 skipped on 0.21.1. 249 passed and one skipped on 0.21.2. A skip is an outstanding case. |
+| Approval and store isolation on all five | Passed | Eight cases on each host, including two simultaneous digests for one ID, no delivery for the loser, denied store open and a missing transitive dependency. No fallback after an open failure. |
 | Real installer, native clients and companion | Partial | See the linked reports. Preserve the distinctions between preinstalled fixtures, real installer runs, synthetic clients and Apple builds. |
 
 The first main regression run during development discovered 2,570 cases with four

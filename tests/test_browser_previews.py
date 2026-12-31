@@ -56,6 +56,25 @@ class Browser:
         raise AssertionError(method)
 
 
+class FixtureWatcher(previews.Watcher):
+    """Let the real polling threads release SQLite before deleting the temporary profile."""
+
+    def __init__(self):
+        super().__init__(seconds=0.01)
+        self.workers = []
+
+    def _watch(self, *args):
+        self.workers.append(threading.current_thread())
+        super()._watch(*args)
+
+    def close(self):
+        super().close()
+        for worker in self.workers:
+            worker.join(timeout=5)
+            if worker.is_alive():
+                raise AssertionError("Preview watcher outlived its profile")
+
+
 class PreviewTestCase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -71,7 +90,7 @@ class PreviewTestCase(unittest.TestCase):
                         patch.object(html_apps, "_declared", return_value=frozenset({"browser_result"}))):
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.watcher = previews.Watcher(seconds=0.01)
+        self.watcher = FixtureWatcher()
         self.addCleanup(self.watcher.close)
         self.store = previews.store_for_home(self.home)
 
