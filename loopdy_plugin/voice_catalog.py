@@ -32,7 +32,7 @@ def available() -> bool:
     try:
         from agent.tts_registry import get_provider  # noqa: F401
         from hermes_cli.config import load_config_readonly  # noqa: F401
-        from tools.tts_tool_plugins import _lookup_plugin_provider, _plugin_route_key  # noqa: F401
+        from hermes_cli.plugins import discover_plugins  # noqa: F401
     except Exception:
         return False
     return True
@@ -82,10 +82,25 @@ def _entries(rows: Any, limit: int, budget: list[int], *, language: bool) -> lis
 def _plugin_provider(name: str):
     """The agent's plugin provider for ``name``, by Hermes' own dispatch rules, or None."""
     from hermes_cli.config import load_config_readonly
-    from tools.tts_tool_plugins import _lookup_plugin_provider, _plugin_route_key
+    from agent.tts_registry import get_provider
+    from hermes_cli.plugins import discover_plugins
+
+    # Hermes reserves built-in names in the registry. The managed Nous
+    # backend and named command providers also take precedence at dispatch.
+    if not name or name == "nous":
+        return None
     tts = (load_config_readonly() or {}).get("tts")
-    key = _plugin_route_key(name, tts if isinstance(tts, dict) else {})
-    return None if key is None else _lookup_plugin_provider(key)
+    if isinstance(tts, dict):
+        providers = tts.get("providers")
+        config = providers.get(name) if isinstance(providers, dict) else None
+        if not isinstance(config, dict):
+            config = tts.get(name)
+        if isinstance(config, dict) and str(config.get("type") or "").strip().lower() in ("", "command"):
+            command = config.get("command")
+            if isinstance(command, str) and command.strip():
+                return None
+    discover_plugins()
+    return get_provider(name)
 
 
 def catalog(profile: str, provider: str) -> dict:
