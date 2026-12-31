@@ -10,9 +10,10 @@ from __future__ import annotations
 import logging
 import os
 
+from .card_names import CARD_SCHEMA, GENERATIVE_UI_SCHEMA, TOOLSET, card_input
+
 logger = logging.getLogger("hermes.plugins.bighelp")
 
-TOOLSET = "bighelp"
 # Saved tool settings and scheduled jobs from before 3.0.0 name the toolset "loopdy".
 LEGACY_TOOLSET = "loopdy"
 
@@ -43,17 +44,3 @@ def env(name: str, default: str | None = None) -> str | None:
     if value is None:
         value = os.environ.get(f"LOOPDY_{name}")
     return default if value is None else value
-
-
-# Cards keep their original schema names on the wire, because app builds already
-# on phones read them. Agents write the bighelp names; both are accepted.
-_CARD_SCHEMAS = {"bighelp.generative_ui": "loopdy.generative_ui", "bighelp.card": "loopdy.card"}
-GENERATIVE_UI_SCHEMA = "bighelp.generative_ui"
-CARD_SCHEMA = "bighelp.card"
-
-
-def card_input(payload):
-    """An agent's card arguments, with the schema name the app reads."""
-    if isinstance(payload, dict) and payload.get("schema") in _CARD_SCHEMAS:
-        return {**payload, "schema": _CARD_SCHEMAS[payload["schema"]]}
-    return payload
